@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>火調三劍客｜打火鑑識人員排班系統</title>
-  <meta name="description" content="打火鑑識3人小組月休表與工時計算系統，支援手機登入填報排休/上班需求、自動排假、更新歷程查詢與 Google 試算表雙向連動。" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23B91C1C'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='white' font-family='sans-serif'%3E%E7%81%AB%3C/text%3E%3C/svg%3E" />
+  <meta name="description" content="打火鑑識3人小組月休表與工時計算系統，支援手機登入填報排休/上班需求、快速排班筆刷、自動排假、更新歷程查詢與 Google 試算表雙向連動。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23159BD5'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='white' font-family='sans-serif'%3E%E7%81%AB%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" />
@@ -19,7 +19,7 @@
         <div class="brand-emblem">火</div>
         <div>
           <h1>火調三劍客排班系統</h1>
-          <p>打火鑑識人員 3 人小組月休與工時管理</p>
+          <p>打火鑑識 3 人小組月休、工時與快速排班</p>
         </div>
       </div>
 
@@ -43,24 +43,21 @@
 
       <div class="login-footer-links">
         <button id="btn-open-sync-from-login" class="btn btn-ghost" type="button">🔗 設定 Google 試算表連動</button>
-        <a id="link-sheet-from-login" class="btn btn-ghost" href="https://docs.google.com/spreadsheets/d/1NtWCV0OgU7vwtUwoRTzRVWr6F8yej72gQeLYsmBkn0g/edit" target="_blank" rel="noopener">📄 開啟試算表</a>
+        <a class="btn btn-ghost" href="https://docs.google.com/spreadsheets/d/1NtWCV0OgU7vwtUwoRTzRVWr6F8yej72gQeLYsmBkn0g/edit" target="_blank" rel="noopener">📄 開啟試算表</a>
       </div>
     </div>
   </section>
 
-  <!-- ==================== 系統主介面 ==================== -->
+  <!-- ==================== 系統主介面（IMG_1334 + IMG_1336 + IMG_1333 美術風格） ==================== -->
   <div id="app-shell" class="app-shell hidden">
     <header class="top-bar">
       <div class="top-bar-inner">
         <div class="top-brand">
-          <div class="top-emblem">火</div>
-          <div>
-            <div class="top-title">火調三劍客排班表</div>
-            <div id="header-user-info" class="top-user-sub">已登入：—</div>
-          </div>
+          <span class="top-active-pill">🚒 單位排班（火調組）</span>
+          <span id="header-user-info" class="top-user-sub">已登入：—</span>
         </div>
         <div class="top-actions">
-          <button id="btn-sync-modal" class="btn btn-outline btn-sm" type="button">
+          <button id="btn-sync-modal" class="btn btn-outline btn-sm btn-pill" type="button">
             <span id="header-sync-dot" class="sync-dot"></span>
             <span id="header-sync-label">試算表連動</span>
           </button>
@@ -68,76 +65,188 @@
         </div>
       </div>
 
-      <nav class="desktop-nav" aria-label="主導覽">
-        <button class="desktop-nav-btn active" data-tab="schedule" type="button">📅 月班表與排假</button>
-        <button class="desktop-nav-btn" data-tab="requests" type="button">✏️ 填寫排休／上班需求</button>
-        <button class="desktop-nav-btn" data-tab="hours" type="button">⏱️ 工時與加班統計</button>
-        <button class="desktop-nav-btn" data-tab="history" type="button">🕘 更新歷程</button>
-      </nav>
+      <!-- 淺藍灰次頂欄（仿 IMG_1334「年月 / 單位 / 行政時數」） -->
+      <div class="info-subbar">
+        <div class="info-subbar-inner">
+          <div class="subbar-left">
+            <div class="subbar-meta">
+              <span>年月：</span>
+              <select id="month-select" class="subbar-select tabular" aria-label="選擇排班月份"></select>
+            </div>
+            <div class="subbar-meta">單位：火調三劍客（3人小組）</div>
+            <div class="subbar-meta tabular" id="subbar-admin-hours">行政時數：160h</div>
+          </div>
+          <div class="subbar-right">
+            <button id="btn-refresh-cloud" class="btn btn-outline btn-sm btn-pill hidden" type="button">🔄 雲端同步</button>
+            <button id="btn-open-auto" class="btn btn-mint btn-sm btn-pill" type="button">⚡ 自動排假</button>
+            <a class="btn btn-outline btn-sm btn-pill" href="https://docs.google.com/spreadsheets/d/1NtWCV0OgU7vwtUwoRTzRVWr6F8yej72gQeLYsmBkn0g/edit" target="_blank" rel="noopener">📊 Google 試算表</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 桌機藍色標籤頁（仿 IMG_1334） -->
+      <div class="desktop-nav-wrap">
+        <div class="desktop-nav">
+          <div class="desktop-tabs" role="tablist">
+            <button class="desktop-nav-btn active" data-tab="schedule" type="button">排班表</button>
+            <button class="desktop-nav-btn" data-tab="requests" type="button">員工預排需求</button>
+            <button class="desktop-nav-btn" data-tab="hours" type="button">工時與加班統計</button>
+            <button class="desktop-nav-btn" data-tab="history" type="button">更新歷程</button>
+          </div>
+        </div>
+      </div>
     </header>
 
     <main class="main-container">
-      <!-- 月份控制列 -->
-      <div class="month-toolbar">
-        <div class="month-picker-group">
-          <label for="month-select" class="field-label" style="margin:0;">月份</label>
-          <select id="month-select" class="select-control tabular"></select>
-          <button id="btn-refresh-cloud" class="btn btn-outline btn-sm hidden" type="button" title="從 Google 試算表重新同步">🔄 同步</button>
+      <!-- IMG_1333 風格：極簡純白彩色細豎條摘要卡片 -->
+      <section id="widget-summary" class="widget-summary-card" aria-label="本月摘要">
+        <div class="widget-section">
+          <div class="widget-head">
+            <span class="widget-title red"><span class="widget-bar red"></span>本月排班檢核</span>
+            <span id="widget-updated-time" class="widget-time tabular">—</span>
+          </div>
+          <div id="widget-rule-row" class="widget-row">載入中...</div>
         </div>
-        <div class="toolbar-right">
-          <button id="btn-open-auto" class="btn btn-primary btn-sm" type="button">⚡ 自動排假</button>
-          <a class="btn btn-outline btn-sm" href="https://docs.google.com/spreadsheets/d/1NtWCV0OgU7vwtUwoRTzRVWr6F8yej72gQeLYsmBkn0g/edit" target="_blank" rel="noopener">📊 Google 試算表</a>
+        <div class="widget-section">
+          <div class="widget-head">
+            <span class="widget-title blue"><span class="widget-bar blue"></span>組員上班與多餘時數</span>
+          </div>
+          <div id="widget-hours-row" class="widget-row tabular">—</div>
         </div>
-      </div>
-
-      <!-- 規則檢核提示列 -->
-      <div id="status-banner" class="status-banner ok">
-        <div id="status-banner-text">載入中...</div>
-      </div>
-
-      <!-- ===== TAB 1: 月班表 ===== -->
-      <section id="tab-schedule" class="tab-panel">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 id="schedule-heading" class="card-title">116年01月 排班表</h2>
-              <p class="card-subtitle">點擊任意班別格即可手動調整；右上角橘點＝不可上班需求、藍點＝需要上班需求</p>
-            </div>
+        <div class="widget-section">
+          <div class="widget-head">
+            <span class="widget-title green"><span class="widget-bar green"></span>個人本月上班日與排班需求</span>
           </div>
-
-          <div class="legend-strip">
-            <span class="legend-item"><strong>空白</strong>＝上班 (22h)</span>
-            <span class="legend-item"><span class="cal-tag" style="background:var(--shift-rot-bg);color:var(--shift-rot-fg);">○</span>輪休 (0h)</span>
-            <span class="legend-item"><span class="cal-tag" style="background:var(--shift-comp-bg);color:var(--shift-comp-fg);">補</span>補休 (+12h)</span>
-            <span class="legend-item"><span class="cal-tag" style="background:var(--shift-annual-bg);color:var(--shift-annual-fg);">休</span>特休 (+8h)</span>
-            <span class="legend-item"><span class="cal-tag" style="background:var(--shift-official-bg);color:var(--shift-official-fg);">公</span>公假 (+8h)</span>
-          </div>
-
-          <div class="table-scroll">
-            <table class="schedule-table">
-              <thead>
-                <tr>
-                  <th>日期</th>
-                  <th id="th-emp-0">陳韋志</th>
-                  <th id="th-emp-1">陳慶沛</th>
-                  <th id="th-emp-2">沈治宇</th>
-                  <th>上班</th>
-                  <th>備註</th>
-                </tr>
-              </thead>
-              <tbody id="schedule-tbody"></tbody>
-            </table>
-          </div>
+          <div id="widget-my-row" class="widget-row tabular">—</div>
         </div>
       </section>
 
-      <!-- ===== TAB 2: 填寫需求（不可上班／需要上班） ===== -->
+      <!-- ===== TAB 1: 月班表（支援橫向看板 IMG_1334/1336 與直向試算表對照） ===== -->
+      <section id="tab-schedule" class="tab-panel">
+        <!-- IMG_1336 風格：快速排班筆刷工具列 & 檢視模式切換 -->
+        <div class="quick-brush-bar">
+          <div class="brush-header-tabs">
+            <div class="brush-tab-group">
+              <button class="brush-tab active" type="button">快速排班</button>
+              <button id="btn-brush-open-auto" class="brush-tab" type="button">⚡ 自動排假設定</button>
+            </div>
+            <div class="segmented-control" id="view-mode-group" aria-label="排班檢視模式">
+              <button class="seg-btn" data-view="board-week" type="button">週看板</button>
+              <button class="seg-btn" data-view="board-month" type="button">月看板</button>
+              <button class="seg-btn active" data-view="vertical" type="button">直向月表</button>
+            </div>
+          </div>
+
+          <div class="brush-strip" id="quick-brush-strip">
+            <span class="brush-label">點選工具：</span>
+            <button class="brush-chip active" data-brush="modal" type="button">🔍 點格詳編</button>
+            <button class="brush-chip" data-brush="" type="button">⬜ 空白(上班22h)</button>
+            <button class="brush-chip" data-brush="○" type="button">○ 輪休(0h)</button>
+            <button class="brush-chip" data-brush="補" type="button">補 補休(+12h)</button>
+            <button class="brush-chip" data-brush="休" type="button">休 特休(+8h)</button>
+            <button class="brush-chip" data-brush="公" type="button">公 公假(+8h)</button>
+          </div>
+        </div>
+
+        <div class="schedule-workspace">
+          <!-- 左側主班表區 -->
+          <div class="schedule-main">
+            <!-- 模式 A：橫向看板（週／月，仿 IMG_1334 + IMG_1336） -->
+            <div id="board-view-card" class="card hidden">
+              <div class="week-nav-bar" id="week-nav-bar">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <button id="btn-prev-week" class="btn btn-outline btn-sm" type="button">◀ 上一週</button>
+                  <span id="week-range-label" style="font-weight:800;font-size:13.5px;padding:0 6px;" class="tabular">—</span>
+                  <button id="btn-next-week" class="btn btn-outline btn-sm" type="button">下一週 ▶</button>
+                </div>
+                <span style="font-size:12px;color:var(--text-secondary);">點任意卡片即可修改或快速塗抹班別</span>
+              </div>
+              <div class="board-scroll">
+                <table id="board-table" class="board-table">
+                  <thead id="board-thead"></thead>
+                  <tbody id="board-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- 模式 B：直向月表（對照 Google 試算表，手機單手最順手） -->
+            <div id="vertical-view-card" class="card">
+              <div class="card-header">
+                <div>
+                  <h2 id="schedule-heading" class="card-title">116年01月 排班表</h2>
+                  <p class="card-subtitle">上班顯示為空白格；右上角黃點＝不可上班需求、藍點＝需要上班需求</p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="schedule-table">
+                  <thead>
+                    <tr>
+                      <th>日期</th>
+                      <th id="th-emp-0">陳韋志</th>
+                      <th id="th-emp-1">陳慶沛</th>
+                      <th id="th-emp-2">沈治宇</th>
+                      <th>上班</th>
+                      <th>備註</th>
+                    </tr>
+                  </thead>
+                  <tbody id="schedule-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右側「新增／快速排班」側邊面板（桌機版顯示，仿 IMG_1334） -->
+          <aside class="side-panel" aria-label="快速排班側邊欄">
+            <h3>新增／快速排班</h3>
+            <div class="field-label">點選班別筆刷（點左側班表即套用）</div>
+            <div class="side-brush-list" id="side-brush-list">
+              <button class="side-brush-btn active" data-brush="modal" type="button">
+                <span><span class="dot-color" style="background:#64748B;"></span>點格詳細編輯</span>
+                <span style="font-size:11px;color:var(--text-muted);">含備註</span>
+              </button>
+              <button class="side-brush-btn" data-brush="" type="button">
+                <span><span class="dot-color" style="background:#FFFFFF;border:1.5px solid #94A3B8;"></span>上班（空白）</span>
+                <span style="font-size:11px;">22h</span>
+              </button>
+              <button class="side-brush-btn" data-brush="○" type="button">
+                <span><span class="dot-color" style="background:#94A3B8;"></span>輪休（○）</span>
+                <span style="font-size:11px;">0h</span>
+              </button>
+              <button class="side-brush-btn" data-brush="補" type="button">
+                <span><span class="dot-color" style="background:#F5A623;"></span>補休（補）</span>
+                <span style="font-size:11px;">+12h</span>
+              </button>
+              <button class="side-brush-btn" data-brush="休" type="button">
+                <span><span class="dot-color" style="background:#14B8A6;"></span>特休（休）</span>
+                <span style="font-size:11px;">+8h</span>
+              </button>
+              <button class="side-brush-btn" data-brush="公" type="button">
+                <span><span class="dot-color" style="background:#159BD5;"></span>公假（公）</span>
+                <span style="font-size:11px;">+8h</span>
+              </button>
+            </div>
+
+            <div class="side-info-box">
+              <div><strong>排班與工時規則</strong></div>
+              <div>• 每日上班 22 小時（空白格）</div>
+              <div>• 補休 +12h ｜ 特休 +8h ｜ 公假 +8h</div>
+              <div>• 每日 ≥ 1 人上班、連上 ≤ 2 天、連休 ≥ 2 天</div>
+              <div>• 餘數已扣12 不可小於 -12</div>
+            </div>
+
+            <button id="btn-side-auto" class="btn btn-primary btn-full btn-pill" type="button">⚡ 一鍵自動排假</button>
+            <button id="btn-side-requests" class="btn btn-outline btn-full btn-pill" style="margin-top:8px;" type="button">✏️ 填寫組員預排需求</button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ===== TAB 2: 員工預排需求（不可上班／需要上班） ===== -->
       <section id="tab-requests" class="tab-panel hidden">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">填寫當月排班需求</h2>
-              <p class="card-subtitle">點選下方類別後直接點擊日期即可標記；日曆同步顯示其他組員已填日期避免撞期</p>
+              <h2 class="card-title">員工預排需求（不可上班／需要上班）</h2>
+              <p class="card-subtitle">選擇標記類別後直接點擊日期；日曆同步顯示另外兩位組員已填日期避免撞期</p>
             </div>
             <div>
               <select id="req-emp-select" class="select-control"></select>
@@ -163,7 +272,7 @@
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <button id="btn-save-requests" class="btn btn-primary" style="flex:1;" type="button">💾 提交需求並寫入歷程</button>
-              <button id="btn-auto-after-req" class="btn btn-dark" type="button">⚡ 依需求自動排假</button>
+              <button id="btn-auto-after-req" class="btn btn-mint" type="button">⚡ 依需求自動排假</button>
             </div>
           </div>
         </div>
@@ -179,7 +288,7 @@
           <div style="display:flex;align-items:center;gap:8px;">
             <input id="admin-hours-input" class="inline-num-input tabular" type="number" min="80" max="240" step="8" />
             <span style="font-size:13px;font-weight:700;">小時</span>
-            <button id="btn-save-admin-hours" class="btn btn-dark btn-sm" type="button">更新設定</button>
+            <button id="btn-save-admin-hours" class="btn btn-primary btn-sm" type="button">更新設定</button>
           </div>
         </div>
 
@@ -204,7 +313,7 @@
           <select id="history-month-filter" class="select-control">
             <option value="">全部月份</option>
           </select>
-          <input id="history-search" class="input-control" style="flex:1;min-width:160px;height:38px;font-size:14px;" type="search" placeholder="搜尋日期、動作或備註..." />
+          <input id="history-search" class="input-control" style="flex:1;min-width:160px;height:36px;font-size:13.5px;" type="search" placeholder="搜尋日期、動作或備註..." />
         </div>
 
         <div id="history-list" class="timeline-list"></div>
@@ -215,7 +324,7 @@
     <nav class="bottom-nav" aria-label="手機導覽">
       <button class="bottom-nav-btn active" data-tab="schedule" type="button">
         <span class="nav-icon">📅</span>
-        <span>月班表</span>
+        <span>排班表</span>
       </button>
       <button class="bottom-nav-btn" data-tab="requests" type="button">
         <span class="nav-icon">✏️</span>

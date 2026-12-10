@@ -1,5 +1,6 @@
 /**
  * 火調三劍客＿打火鑑識人員排班系統 — 前端互動與試算表同步 (app.js)
+ * 整合 IMG_1333 極簡摘要卡、IMG_1334 橫向雙層卡片看板與右側快速排班欄、IMG_1336 筆刷排班
  */
 (function () {
   'use strict';
@@ -19,28 +20,34 @@
   let currentUser = null;
   let currentYm = '11601';
   let activeTab = 'schedule';
-  let historySubtab = 'edit'; // 'edit' | 'request'
+  let historySubtab = 'edit';
   let selectedLoginEmpId = 'EMP1';
 
-  // 本地資料儲存庫（未綁定 Apps Script 時提供完整體驗，綁定後與 Google 試算表雙向同步）
+  // 班表檢視模式：桌機預設 'board-week'（IMG_1334 風格），手機預設 'vertical'（單手直滑最清晰）
+  let scheduleViewMode = window.innerWidth >= 900 ? 'board-week' : 'vertical';
+  let boardWeekOffset = 0; // 0 = Day 1..7, 1 = Day 8..14 ...
+  let activeBrush = 'modal'; // 'modal' | '' | '○' | '補' | '休' | '公'
+
   let store = loadLocalStore();
 
-  // 需求編輯暫存
   let reqEmpIndex = 0;
   let reqMode = 'off-休';
   let draftReqOff = [];
   let draftReqOn = [];
 
-  // 單格編輯暫存
-  let editingCell = null; // { dayIndex, empIndex, selectedVal }
-
-  // 自動排假預覽暫存
+  let editingCell = null;
   let autoPreviewResult = null;
 
   function nowStr() {
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function shortNowStr() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function loadLocalStore() {
@@ -153,7 +160,7 @@
     saveLocalStore();
   }
 
-  // ==================== API 通訊層（Google Apps Script） ====================
+  // ==================== API 通訊層 ====================
   async function apiCall(payload) {
     if (!apiUrl) throw new Error('尚未設定 Google Apps Script 網址');
     const res = await fetch(apiUrl, {
@@ -169,9 +176,7 @@
     } catch (e) {
       throw new Error('試算表回傳格式異常，請確認 Apps Script 部署權限為「所有人」。');
     }
-    if (!json.ok) {
-      throw new Error(json.error || '試算表同步失敗');
-    }
+    if (!json.ok) throw new Error(json.error || '試算表同步失敗');
     return json;
   }
 
@@ -194,7 +199,6 @@
         operator: currentUser ? currentUser.name : '網頁系統'
       });
       if (res.data) {
-        // 補上 isWeekend 屬性
         const { year, month } = res.data;
         res.data.days.forEach((d) => {
           const dow = new Date(year, month - 1, d.day).getDay();
@@ -224,12 +228,15 @@
     toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
   }
 
-  function openModal(id) {
-    document.getElementById(id).classList.remove('hidden');
-  }
+  function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+  function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
-  function closeModal(id) {
-    document.getElementById(id).classList.add('hidden');
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function updateSyncIndicators() {
@@ -260,13 +267,16 @@
   function renderLoginMembers() {
     const grid = document.getElementById('member-grid');
     grid.innerHTML = '';
-    FS.DEFAULT_EMPLOYEES.forEach((emp) => {
+    FS.DEFAULT_EMPLOYEES.forEach((emp, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'member-btn' + (emp.id === selectedLoginEmpId ? ' selected' : '');
       btn.innerHTML = `
-        <span class="m-name">${emp.name}</span>
-        <span class="m-meta">${emp.title}${emp.role !== '管理者' ? ` · 加班上限 ${emp.maxOvertime}h` : ' · 全部權限'}</span>
+        <span class="avatar-circle avatar-${idx}">${emp.short || emp.name.slice(-1)}</span>
+        <span>
+          <span class="m-name">${emp.name}</span>
+          <span class="m-meta">${emp.title}${emp.role !== '管理者' ? ` · 加班 ${emp.maxOvertime}h` : ' · 全權限'}</span>
+        </span>
       `;
       btn.addEventListener('click', () => {
         selectedLoginEmpId = emp.id;
@@ -304,14 +314,10 @@
           throw new Error('PIN 碼錯誤（預設：陳韋志1111、陳慶沛2222、沈治宇3333、管理者9999）');
         }
         currentUser = {
-          id: found.id,
-          name: found.name,
-          title: found.title,
-          role: found.role,
-          maxOvertime: found.maxOvertime
+          id: found.id, name: found.name, title: found.title,
+          role: found.role, maxOvertime: found.maxOvertime
         };
       }
-
       sessionStorage.setItem(USER_KEY, JSON.stringify(currentUser));
       enterApp();
     } catch (err) {
@@ -328,17 +334,16 @@
     document.getElementById('app-shell').classList.remove('hidden');
     document.getElementById('header-user-info').textContent = `已登入：${currentUser.name}（${currentUser.role}）`;
 
-    // 預設將需求填寫對象設為自己（若是管理者則預設第一位）
     const idx = ['EMP1', 'EMP2', 'EMP3'].indexOf(currentUser.id);
     reqEmpIndex = idx >= 0 ? idx : 0;
 
     populateMonthSelectors();
+    syncViewModeButtons();
+    syncBrushButtons();
     resetRequestDraft();
     renderAll();
 
-    if (apiUrl) {
-      syncMonthFromCloud(currentYm);
-    }
+    if (apiUrl) syncMonthFromCloud(currentYm);
   }
 
   function logout() {
@@ -349,7 +354,7 @@
     document.getElementById('pin-input').value = '';
   }
 
-  // ==================== 月份與導覽切換 ====================
+  // ==================== 導覽、月份與工具列同步 ====================
   function populateMonthSelectors() {
     const sel = document.getElementById('month-select');
     const histSel = document.getElementById('history-month-filter');
@@ -375,7 +380,6 @@
     activeTab = tabName;
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
     document.getElementById(`tab-${tabName}`).classList.remove('hidden');
-
     document.querySelectorAll('.desktop-nav-btn, .bottom-nav-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tabName);
     });
@@ -392,38 +396,86 @@
     }
   }
 
+  function syncViewModeButtons() {
+    document.querySelectorAll('#view-mode-group .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.view === scheduleViewMode);
+    });
+    const isBoard = scheduleViewMode.startsWith('board');
+    document.getElementById('board-view-card').classList.toggle('hidden', !isBoard);
+    document.getElementById('vertical-view-card').classList.toggle('hidden', isBoard);
+    document.getElementById('week-nav-bar').classList.toggle('hidden', scheduleViewMode !== 'board-week');
+  }
+
+  function syncBrushButtons() {
+    document.querySelectorAll('#quick-brush-strip .brush-chip, #side-brush-list .side-brush-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.brush === activeBrush);
+    });
+  }
+
   function renderAll() {
-    renderStatusBanner();
+    const m = getMonthData(currentYm);
+    document.getElementById('subbar-admin-hours').textContent = `行政時數：${m.adminHours}h`;
+    renderSummaryWidget();
     renderScheduleTab();
     renderRequestsTab();
     renderHoursTab();
     renderHistoryTab();
   }
 
-  // ==================== 狀態檢核列 ====================
-  function renderStatusBanner() {
+  // ==================== IMG_1333 極簡摘要卡片 ====================
+  function renderSummaryWidget() {
     const m = getMonthData(currentYm);
     const val = FS.validateSchedule(m);
-    const banner = document.getElementById('status-banner');
-    const textEl = document.getElementById('status-banner-text');
+    const lastLog = store.editLogs && store.editLogs[0];
+    document.getElementById('widget-updated-time').textContent = lastLog ? lastLog.time.slice(5, 16) : shortNowStr();
 
-    banner.className = 'status-banner';
+    // 1. 排班檢核列
+    const ruleRow = document.getElementById('widget-rule-row');
     if (val.errors.length > 0) {
-      banner.classList.add('danger');
-      textEl.innerHTML = `<strong>⚠️ 發現 ${val.errors.length} 項必要規則違反：</strong>${val.errors.map((e) => e.message).join('；')}`;
+      ruleRow.innerHTML = `<span class="w-warn">⚠️ 異常：${escapeHtml(val.errors.map((e) => e.message).join('、'))}</span>`;
     } else if (val.warnings.length > 0) {
-      banner.classList.add('warn');
-      const topWarns = val.warnings.slice(0, 3).map((w) => w.message).join('；');
-      const more = val.warnings.length > 3 ? `（另有 ${val.warnings.length - 3} 項提醒）` : '';
-      textEl.innerHTML = `<strong>📋 每日人力皆 ≥ 1 人，提醒 ${val.warnings.length} 項：</strong>${topWarns}${more}`;
+      ruleRow.innerHTML = `<span class="w-ok">每日皆 ≥1 人上班</span><span class="w-warn">提醒 ${val.warnings.length} 項：${escapeHtml(val.warnings[0].message)}</span>`;
     } else {
-      banner.classList.add('ok');
-      const sumStr = val.stats.map((s) => `${s.employee.name} ${s.work}天(多餘${s.excessHours}h)`).join(' ｜ ');
-      textEl.innerHTML = `<strong>✅ 全月排班規則完全合規（每日 ≥ 1 人、連上 ≤ 2 天、連休 ≥ 2 天）</strong><div style="margin-top:3px;font-size:12px;">${sumStr}</div>`;
+      ruleRow.innerHTML = `<span class="w-ok">✓ 全月稽核通過</span><span class="w-lbl">每日 ≥1 人上班 · 連上 ≤2 天 · 連休 ≥2 天</span>`;
     }
+
+    // 2. 組員上班與多餘時數
+    const hoursRow = document.getElementById('widget-hours-row');
+    hoursRow.innerHTML = val.stats.map((s) => {
+      const sign = s.excessHours >= 0 ? '+' : '';
+      const balCls = s.remainingAfter12 < -12 ? 'w-warn' : 'w-strong';
+      return `<span><span class="w-lbl">${s.employee.name}：</span><span class="${balCls}">${s.work}天 / 多餘${sign}${s.excessHours}h</span> <span class="w-lbl">(餘${s.remainingAfter12})</span></span>`;
+    }).join('');
+
+    // 3. 登入者本月上班日清單 & 當月已填需求數
+    const myIdx = currentUser ? ['EMP1', 'EMP2', 'EMP3'].indexOf(currentUser.id) : 0;
+    const focusIdx = myIdx >= 0 ? myIdx : 0;
+    const focusEmp = m.employees[focusIdx];
+    const workDates = m.days
+      .filter((d) => !(d.shifts[focusIdx] || '').trim())
+      .map((d) => `${m.month}/${d.day}(${d.weekday})`);
+    let reqCount = 0;
+    m.days.forEach((d) => {
+      for (let e = 0; e < 3; e++) {
+        if (d.reqOff[e] || d.reqOn[e]) reqCount++;
+      }
+    });
+    const previewDates = workDates.slice(0, 8).join('、') + (workDates.length > 8 ? ` …共 ${workDates.length} 天` : '');
+    document.getElementById('widget-my-row').innerHTML = `
+      <span><span class="w-lbl">${focusEmp.name}上班日：</span><span class="w-strong">${previewDates || '尚無'}</span></span>
+      <span><span class="w-lbl">全組需求標記：</span><span class="w-ok">${reqCount} 筆</span></span>
+    `;
   }
 
-  // ==================== TAB 1: 月班表 ====================
+  // ==================== TAB 1: 月班表（橫向看板 + 直向月表 + 快速筆刷） ====================
+  function shiftCardMeta(val) {
+    if (!val) return { cls: 'type-work', title: '上班（空白）', sub: '22 小時', footer: '執勤班' };
+    if (val.startsWith('補')) return { cls: 'type-comp', title: '補 補休', sub: '+12 小時', footer: '補休假' };
+    if (val.startsWith('休')) return { cls: 'type-annual', title: '休 特休', sub: '+8 小時', footer: '特休假' };
+    if (val.startsWith('公')) return { cls: 'type-official', title: '公 公假', sub: '+8 小時', footer: '公差／訓' };
+    return { cls: 'type-rot', title: '○ 輪休', sub: '0 小時', footer: '基本輪休' };
+  }
+
   function shiftClass(val) {
     if (!val) return 'shift-work';
     if (val.startsWith('休')) return 'shift-annual';
@@ -433,6 +485,153 @@
   }
 
   function renderScheduleTab() {
+    syncViewModeButtons();
+    if (scheduleViewMode.startsWith('board')) {
+      renderBoardSchedule();
+    } else {
+      renderVerticalSchedule();
+    }
+  }
+
+  // 橫向雙層卡片看板（IMG_1334 + IMG_1336 精髓）
+  function renderBoardSchedule() {
+    const m = getMonthData(currentYm);
+    const val = FS.validateSchedule(m);
+    const isWeek = scheduleViewMode === 'board-week';
+    const maxWeekIdx = Math.ceil(m.daysInMonth / 7) - 1;
+    if (boardWeekOffset > maxWeekIdx) boardWeekOffset = maxWeekIdx;
+    if (boardWeekOffset < 0) boardWeekOffset = 0;
+
+    const startDay = isWeek ? boardWeekOffset * 7 : 0;
+    const endDay = isWeek ? Math.min(m.daysInMonth, startDay + 7) : m.daysInMonth;
+    const sliceDays = m.days.slice(startDay, endDay);
+
+    if (isWeek) {
+      document.getElementById('week-range-label').textContent =
+        `${m.year}-${String(m.month).padStart(2, '0')}-${String(startDay + 1).padStart(2, '0')} ~ ${String(endDay).padStart(2, '0')}（第 ${boardWeekOffset + 1} 週）`;
+      document.getElementById('btn-prev-week').disabled = boardWeekOffset === 0;
+      document.getElementById('btn-next-week').disabled = boardWeekOffset >= maxWeekIdx;
+    }
+
+    const table = document.getElementById('board-table');
+    table.classList.toggle('month-span', !isWeek);
+
+    // 表頭：左側員工資訊欄 + 右側日期欄
+    const thead = document.getElementById('board-thead');
+    thead.innerHTML = '';
+    const trHead = document.createElement('tr');
+    const thLeft = document.createElement('th');
+    thLeft.className = 'sticky-col';
+    thLeft.innerHTML = '組員與稽核摘要';
+    trHead.appendChild(thLeft);
+
+    sliceDays.forEach((d) => {
+      const th = document.createElement('th');
+      if (d.isWeekend) th.className = 'is-wknd';
+      th.innerHTML = `
+        <div>星期${d.weekday}</div>
+        <div class="tabular" style="font-size:11.5px;margin-top:1px;">${String(m.month).padStart(2, '0')}/${String(d.day).padStart(2, '0')}</div>
+      `;
+      trHead.appendChild(th);
+    });
+    thead.appendChild(trHead);
+
+    // 內容列：每位同仁一列（仿 IMG_1334）
+    const tbody = document.getElementById('board-tbody');
+    tbody.innerHTML = '';
+
+    m.employees.forEach((emp, eIdx) => {
+      const st = val.stats[eIdx];
+      const empWarnings = val.warnings.filter((w) => w.empIndex === eIdx);
+      const isPass = empWarnings.length === 0 && st.remainingAfter12 >= -12;
+
+      const tr = document.createElement('tr');
+      const tdLeft = document.createElement('td');
+      tdLeft.className = 'sticky-col';
+      const balSign = st.afterOvertime >= 0 ? '+' : '';
+      tdLeft.innerHTML = `
+        <div class="emp-sidebar-cell">
+          <div class="emp-id-col">
+            <div class="emp-id-top">
+              <span class="avatar-circle avatar-${eIdx}">${emp.short || emp.name.slice(-1)}</span>
+              <div>
+                <div class="emp-name-sm">${emp.name}</div>
+                <div class="emp-code-sm">${emp.title}</div>
+              </div>
+            </div>
+            <div>
+              <span class="audit-pill ${isPass ? 'pass' : 'fail'}" title="${empWarnings.map((w) => w.message).join('\n')}">
+                ${isPass ? '✓ 稽核通過' : '✕ 稽核提醒'}
+              </span>
+            </div>
+            <div>
+              <span class="audit-pill soft tabular">加班上限 ${emp.maxOvertime}h</span>
+            </div>
+          </div>
+          <div class="emp-mini-stats tabular">
+            <div>上${st.work}</div>
+            <div>補${st.comp} 休${st.annual}</div>
+            <div>${st.totalHours}時</div>
+            <span class="balance-dot ${st.remainingAfter12 < -12 ? 'neg' : ''}" title="扣除可報加班後結餘">${balSign}${st.afterOvertime}</span>
+          </div>
+        </div>
+      `;
+      tr.appendChild(tdLeft);
+
+      sliceDays.forEach((dayObj) => {
+        const dIdx = dayObj.day - 1;
+        const td = document.createElement('td');
+        const shiftVal = (dayObj.shifts[eIdx] || '').trim();
+        const meta = shiftCardMeta(shiftVal);
+        const workCount = dayObj.shifts.filter((s) => !(s || '').trim()).length;
+        const hasOff = !!(dayObj.reqOff[eIdx] || '').trim();
+        const hasOn = !!(dayObj.reqOn[eIdx] || '').trim();
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `board-cell-btn ${meta.cls}${workCount === 0 ? ' is-zero-day' : ''}`;
+        btn.setAttribute('aria-label', `${dayObj.day}日 ${emp.name} ${shiftVal || '上班'}`);
+
+        const footerText = dayObj.note ? `${meta.footer} · ${dayObj.note}` : meta.footer;
+        btn.innerHTML = `
+          <div class="board-card-body">
+            <div class="board-card-title">${meta.title}</div>
+            <div class="board-card-sub tabular">${meta.sub}</div>
+          </div>
+          <div class="board-card-footer">${escapeHtml(footerText)}</div>
+          ${hasOff ? `<span class="req-dot off" title="不可上班需求：${escapeHtml(dayObj.reqOff[eIdx])}"></span>` : ''}
+          ${hasOn ? '<span class="req-dot on" title="需要上班需求"></span>' : ''}
+        `;
+        btn.addEventListener('click', () => handleCellClick(dIdx, eIdx));
+        td.appendChild(btn);
+        tr.appendChild(td);
+      });
+
+      tbody.appendChild(tr);
+    });
+
+    // 底部每日上班人數檢核列
+    const trStaff = document.createElement('tr');
+    trStaff.className = 'board-staff-row';
+    const tdStLeft = document.createElement('td');
+    tdStLeft.className = 'sticky-col';
+    tdStLeft.style.textAlign = 'left';
+    tdStLeft.style.paddingLeft = '12px';
+    tdStLeft.textContent = '每日上班人數（須 ≥ 1）';
+    trStaff.appendChild(tdStLeft);
+
+    sliceDays.forEach((d) => {
+      const cnt = d.shifts.filter((s) => !(s || '').trim()).length;
+      const td = document.createElement('td');
+      const cls = cnt === 0 ? 'zero' : (cnt >= 2 ? 'ok-spare' : '');
+      td.innerHTML = `<span class="staff-badge tabular ${cls}">${cnt} 人</span>`;
+      trStaff.appendChild(td);
+    });
+    tbody.appendChild(trStaff);
+  }
+
+  // 直向月表（單手直滑、空白＝上班對照 Google 試算表）
+  function renderVerticalSchedule() {
     const m = getMonthData(currentYm);
     document.getElementById('schedule-heading').textContent = `${FS.formatYmLabel(currentYm)} 排班表`;
     m.employees.forEach((emp, i) => {
@@ -448,13 +647,11 @@
       if (dayObj.isWeekend) tr.classList.add('is-weekend');
       if (workCount === 0) tr.classList.add('is-zero-staff');
 
-      // 日期與星期
       const tdDate = document.createElement('td');
       tdDate.className = 'date-cell tabular';
-      tdDate.innerHTML = `<span class="date-num">${dayObj.day}</span><span class="date-dow">(${dayObj.weekday})</span>`;
+      tdDate.innerHTML = `<span>${dayObj.day}</span><span class="date-dow">(${dayObj.weekday})</span>`;
       tr.appendChild(tdDate);
 
-      // 三位同仁排班格
       for (let e = 0; e < 3; e++) {
         const td = document.createElement('td');
         const val = (dayObj.shifts[e] || '').trim();
@@ -467,21 +664,19 @@
         btn.setAttribute('aria-label', `${dayObj.day}日 ${m.employees[e].name} ${val || '上班'}`);
         btn.innerHTML = `
           <span>${val || '&nbsp;'}</span>
-          ${hasOff ? '<span class="req-dot off" title="不可上班需求：' + dayObj.reqOff[e] + '"></span>' : ''}
+          ${hasOff ? `<span class="req-dot off" title="不可上班需求：${escapeHtml(dayObj.reqOff[e])}"></span>` : ''}
           ${hasOn ? '<span class="req-dot on" title="需要上班需求"></span>' : ''}
         `;
-        btn.addEventListener('click', () => openCellEditor(dIdx, e));
+        btn.addEventListener('click', () => handleCellClick(dIdx, e));
         td.appendChild(btn);
         tr.appendChild(td);
       }
 
-      // 上班人數
       const tdStaff = document.createElement('td');
       const badgeCls = workCount === 0 ? 'zero' : (workCount >= 2 ? 'ok-spare' : '');
       tdStaff.innerHTML = `<span class="staff-badge tabular ${badgeCls}">${workCount}</span>`;
       tr.appendChild(tdStaff);
 
-      // 備註
       const tdNote = document.createElement('td');
       tdNote.className = 'note-cell';
       tdNote.innerHTML = dayObj.note ? escapeHtml(dayObj.note) : '<span class="note-placeholder">—</span>';
@@ -492,6 +687,60 @@
     });
   }
 
+  // 根據目前是否開啟「快速排班筆刷」決定單擊行為
+  async function handleCellClick(dayIndex, empIndex) {
+    if (activeBrush === 'modal') {
+      openCellEditor(dayIndex, empIndex);
+      return;
+    }
+    const m = getMonthData(currentYm);
+    const dayObj = m.days[dayIndex];
+    const emp = m.employees[empIndex];
+    const oldVal = (dayObj.shifts[empIndex] || '').trim();
+    const newVal = activeBrush;
+
+    if (oldVal === newVal) return;
+
+    // 防呆提醒：若筆刷改完變 0 人上班
+    const sim = [...dayObj.shifts];
+    sim[empIndex] = newVal;
+    const staffCount = sim.filter((s) => !(s || '').trim()).length;
+    if (staffCount === 0) {
+      showToast(`⚠️ 提醒：${m.month}/${dayObj.day} 改為「${newVal}」後當日將為 0 人上班！`);
+    }
+
+    dayObj.shifts[empIndex] = newVal;
+    const dateTag = `${currentYm.slice(0, 3)}/${currentYm.slice(3, 5)}/${String(dayObj.day).padStart(2, '0')}`;
+    addLocalEditLog(
+      currentYm,
+      currentUser.name,
+      '快速筆刷排班',
+      dateTag,
+      emp.name,
+      oldVal || '上班(空白)',
+      newVal || '上班(空白)',
+      '使用快速排班筆刷修改'
+    );
+    saveLocalStore();
+    renderAll();
+
+    if (apiUrl) {
+      try {
+        await apiCall({
+          action: 'updateCell',
+          ym: currentYm,
+          day: dayObj.day,
+          empIndex,
+          value: newVal,
+          reason: '快速筆刷排班',
+          operator: currentUser.name
+        });
+      } catch (err) {
+        showToast('⚠️ 試算表同步失敗：' + err.message);
+      }
+    }
+  }
+
   function openCellEditor(dayIndex, empIndex) {
     const m = getMonthData(currentYm);
     const dayObj = m.days[dayIndex];
@@ -499,13 +748,12 @@
     const curVal = (dayObj.shifts[empIndex] || '').trim();
 
     editingCell = { dayIndex, empIndex, selectedVal: curVal };
-
     document.getElementById('cell-modal-title').textContent =
       `${m.month}/${dayObj.day}（週${dayObj.weekday}）— ${emp.name}`;
 
     const reqInfo = document.getElementById('cell-req-info');
     const reqParts = [];
-    if (dayObj.reqOff[empIndex]) reqParts.push(`🟠 該員填報不可上班（${dayObj.reqOff[empIndex]}）`);
+    if (dayObj.reqOff[empIndex]) reqParts.push(`🟡 該員填報不可上班（${dayObj.reqOff[empIndex]}）`);
     if (dayObj.reqOn[empIndex]) reqParts.push('🔵 該員填報需要上班');
     if (reqParts.length) {
       reqInfo.innerHTML = reqParts.join('<br>');
@@ -525,8 +773,6 @@
     document.querySelectorAll('#cell-shift-grid .shift-opt').forEach((btn) => {
       btn.classList.toggle('selected', btn.dataset.val === val);
     });
-
-    // 即時防呆警告：檢查改完後是否會變成 0 人上班
     const m = getMonthData(currentYm);
     const dayObj = m.days[editingCell.dayIndex];
     const simShifts = [...dayObj.shifts];
@@ -551,34 +797,15 @@
     const newNote = document.getElementById('cell-note-input').value.trim();
     const reason = document.getElementById('cell-reason-input').value.trim() || '手動修改班別';
     const oldNote = dayObj.note || '';
-
     const dateTag = `${currentYm.slice(0, 3)}/${currentYm.slice(3, 5)}/${String(dayObj.day).padStart(2, '0')}`;
 
     if (oldVal !== selectedVal) {
       dayObj.shifts[empIndex] = selectedVal;
-      addLocalEditLog(
-        currentYm,
-        currentUser.name,
-        '手動修改班表',
-        dateTag,
-        emp.name,
-        oldVal || '上班(空白)',
-        selectedVal || '上班(空白)',
-        reason
-      );
+      addLocalEditLog(currentYm, currentUser.name, '手動修改班表', dateTag, emp.name, oldVal || '上班(空白)', selectedVal || '上班(空白)', reason);
     }
     if (oldNote !== newNote) {
       dayObj.note = newNote;
-      addLocalEditLog(
-        currentYm,
-        currentUser.name,
-        '修改備註',
-        dateTag,
-        '備註欄',
-        oldNote || '(空)',
-        newNote || '(空)',
-        reason
-      );
+      addLocalEditLog(currentYm, currentUser.name, '修改備註', dateTag, '備註欄', oldNote || '(空)', newNote || '(空)', reason);
     }
     saveLocalStore();
     closeModal('modal-cell');
@@ -588,14 +815,8 @@
       try {
         showToast('正在同步至 Google 試算表...');
         await apiCall({
-          action: 'updateCell',
-          ym: currentYm,
-          day: dayObj.day,
-          empIndex,
-          value: selectedVal,
-          note: newNote,
-          reason,
-          operator: currentUser.name
+          action: 'updateCell', ym: currentYm, day: dayObj.day,
+          empIndex, value: selectedVal, note: newNote, reason, operator: currentUser.name
         });
         showToast('✅ 已更新並同步至 Google 試算表');
       } catch (err) {
@@ -606,7 +827,7 @@
     }
   }
 
-  // ==================== TAB 2: 填寫需求（不可上班／需要上班） ====================
+  // ==================== TAB 2: 員工預排需求 ====================
   function resetRequestDraft() {
     const m = getMonthData(currentYm);
     draftReqOff = m.days.map((d) => d.reqOff[reqEmpIndex] || '');
@@ -622,14 +843,12 @@
       opt.value = i;
       opt.textContent = `${emp.name}（${emp.title}）`;
       if (i === reqEmpIndex) opt.selected = true;
-      // 非管理者也可切換檢視或代填，預設選定本人
       empSel.appendChild(opt);
     });
 
     const cal = document.getElementById('request-calendar');
     cal.innerHTML = '';
 
-    // 星期表頭
     FS.WEEKDAYS.forEach((w, idx) => {
       const h = document.createElement('div');
       h.className = 'cal-dow' + (idx === 0 ? ' sun' : idx === 6 ? ' sat' : '');
@@ -637,7 +856,6 @@
       cal.appendChild(h);
     });
 
-    // 月初空白格
     const firstDow = new Date(m.year, m.month - 1, 1).getDay();
     for (let k = 0; k < firstDow; k++) {
       const empty = document.createElement('div');
@@ -645,12 +863,10 @@
       cal.appendChild(empty);
     }
 
-    // 每日格子
     m.days.forEach((dayObj, i) => {
       const myOff = draftReqOff[i] || '';
       const myOn = draftReqOn[i] || '';
 
-      // 統計另兩位同仁該日需求，避免撞期
       const peers = [];
       let peerOffCount = 0;
       for (let e = 0; e < 3; e++) {
@@ -687,19 +903,14 @@
           draftReqOff[i] = '';
           draftReqOn[i] = '';
         } else if (reqMode === 'on') {
-          if (draftReqOn[i]) {
-            draftReqOn[i] = '';
-          } else {
-            draftReqOn[i] = '上班';
-            draftReqOff[i] = '';
-          }
+          if (draftReqOn[i]) draftReqOn[i] = '';
+          else { draftReqOn[i] = '上班'; draftReqOff[i] = ''; }
         } else if (reqMode.startsWith('off-')) {
           const sym = reqMode.split('-')[1];
-          if (draftReqOff[i] === sym) {
-            draftReqOff[i] = '';
-          } else {
+          if (draftReqOff[i] === sym) draftReqOff[i] = '';
+          else {
             if (peerOffCount >= 2) {
-              showToast(`⚠️ 提醒：${dayObj.day}日另 2 位組員皆已填排休，若 3 人同休會違反每日至少 1 人上班！`);
+              showToast(`⚠️ 提醒：${dayObj.day}日另 2 位組員皆已填排休，3 人同休會違反每日 ≥1 人上班！`);
             }
             draftReqOff[i] = sym;
             draftReqOn[i] = '';
@@ -711,7 +922,6 @@
       cal.appendChild(btn);
     });
 
-    // 摘要方塊
     const offList = [];
     const onList = [];
     for (let i = 0; i < m.daysInMonth; i++) {
@@ -721,7 +931,7 @@
     const empName = m.employees[reqEmpIndex].name;
     document.getElementById('req-summary-box').innerHTML = `
       <div style="font-weight:800;margin-bottom:4px;">${empName} 本月待提交需求摘要</div>
-      <div>🟠 <strong>不可上班／想排休（${offList.length}天）：</strong>${offList.length ? offList.join('、') : '尚未選擇'}</div>
+      <div>🟡 <strong>不可上班／想排休（${offList.length}天）：</strong>${offList.length ? offList.join('、') : '尚未選擇'}</div>
       <div style="margin-top:4px;">🔵 <strong>需要上班／想上班（${onList.length}天）：</strong>${onList.length ? onList.join('、') : '尚未選擇'}</div>
     `;
   }
@@ -761,15 +971,9 @@
       return;
     }
 
-    if (changedOff.length) {
-      addLocalRequestLog(currentYm, empName, '提出排休需求', changedOff.join(', '), '不可上班／想排休', reason, '待排班');
-    }
-    if (changedOn.length) {
-      addLocalRequestLog(currentYm, empName, '提出上班需求', changedOn.join(', '), '需要上班／想上班', reason, '待排班');
-    }
-    if (cleared.length) {
-      addLocalRequestLog(currentYm, empName, '取消／調整需求', cleared.join(', '), '清除原需求', reason, '已取消');
-    }
+    if (changedOff.length) addLocalRequestLog(currentYm, empName, '提出排休需求', changedOff.join(', '), '不可上班／想排休', reason, '待排班');
+    if (changedOn.length) addLocalRequestLog(currentYm, empName, '提出上班需求', changedOn.join(', '), '需要上班／想上班', reason, '待排班');
+    if (cleared.length) addLocalRequestLog(currentYm, empName, '取消／調整需求', cleared.join(', '), '清除原需求', reason, '已取消');
 
     const summary = [...changedOff, ...changedOn, ...cleared].join('、');
     addLocalEditLog(currentYm, currentUser.name, '提交排班需求', '多日', empName, '-', summary, reason || '由手機網站提交');
@@ -781,13 +985,8 @@
       try {
         showToast('正在將需求同步至 Google 試算表...');
         await apiCall({
-          action: 'saveRequests',
-          ym: currentYm,
-          empIndex: reqEmpIndex,
-          reqOff: draftReqOff,
-          reqOn: draftReqOn,
-          reason,
-          operator: currentUser.name
+          action: 'saveRequests', ym: currentYm, empIndex: reqEmpIndex,
+          reqOff: draftReqOff, reqOn: draftReqOn, reason, operator: currentUser.name
         });
         showToast('✅ 需求已提交並寫入 Google 試算表與歷程！');
       } catch (err) {
@@ -802,7 +1001,6 @@
   function renderHoursTab() {
     const m = getMonthData(currentYm);
     document.getElementById('admin-hours-input').value = m.adminHours;
-
     const val = FS.validateSchedule(m);
     const grid = document.getElementById('hours-grid');
     grid.innerHTML = '';
@@ -812,70 +1010,41 @@
       const isDanger = st.remainingAfter12 < -12;
       const isTight = !isDanger && st.remainingAfter12 < 0;
       const badgeCls = isDanger ? 'danger' : (isTight ? 'warn' : 'safe');
-      const badgeTxt = isDanger ? '⚠️ 時數不足(<-12)' : (isTight ? '注意餘額' : '✅ 時數充足');
+      const badgeTxt = isDanger ? '✕ 時數不足(<-12)' : (isTight ? '注意餘額' : '✓ 稽核通過');
 
       const card = document.createElement('div');
       card.className = 'emp-hour-card';
       card.innerHTML = `
         <div class="emp-card-top">
-          <div>
-            <div class="emp-card-name">${emp.name}</div>
-            <div class="emp-card-title">${emp.title} · 基本目標 15 天</div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="avatar-circle avatar-${idx}">${emp.short || emp.name.slice(-1)}</span>
+            <div>
+              <div class="emp-card-name">${emp.name}</div>
+              <div class="emp-card-title">${emp.title} · 基本目標 15 天</div>
+            </div>
           </div>
           <span class="safety-badge ${badgeCls}">${badgeTxt}</span>
         </div>
 
         <div class="breakdown-grid tabular">
-          <div class="b-cell">
-            <div class="b-label">上班</div>
-            <div class="b-val">${st.work}</div>
-            <div class="b-sub">${st.workH}h</div>
-          </div>
-          <div class="b-cell">
-            <div class="b-label">輪休○</div>
-            <div class="b-val">${st.rot}</div>
-            <div class="b-sub">0h</div>
-          </div>
-          <div class="b-cell">
-            <div class="b-label">補休</div>
-            <div class="b-val">${st.comp}</div>
-            <div class="b-sub">+${st.compH}h</div>
-          </div>
-          <div class="b-cell">
-            <div class="b-label">特休</div>
-            <div class="b-val">${st.annual}</div>
-            <div class="b-sub">+${st.annualH}h</div>
-          </div>
-          <div class="b-cell">
-            <div class="b-label">公假</div>
-            <div class="b-val">${st.official}</div>
-            <div class="b-sub">+${st.officialH}h</div>
-          </div>
+          <div class="b-cell"><div class="b-label">上班</div><div class="b-val">${st.work}</div><div class="b-sub">${st.workH}h</div></div>
+          <div class="b-cell"><div class="b-label">輪休○</div><div class="b-val">${st.rot}</div><div class="b-sub">0h</div></div>
+          <div class="b-cell"><div class="b-label">補休</div><div class="b-val">${st.comp}</div><div class="b-sub">+${st.compH}h</div></div>
+          <div class="b-cell"><div class="b-label">特休</div><div class="b-val">${st.annual}</div><div class="b-sub">+${st.annualH}h</div></div>
+          <div class="b-cell"><div class="b-label">公假</div><div class="b-val">${st.official}</div><div class="b-sub">+${st.officialH}h</div></div>
         </div>
 
         <div class="metric-rows tabular">
-          <div class="metric-row">
-            <span>當月總計時數</span>
-            <strong>${st.totalHours} 小時</strong>
-          </div>
-          <div class="metric-row">
-            <span>減：政府公告行政時數</span>
-            <span>－ ${st.adminHours} 小時</span>
-          </div>
-          <div class="metric-row highlight">
-            <span>多餘時數（扣行政時數）</span>
-            <strong>${st.excessHours >= 0 ? '+' : ''}${st.excessHours} 小時</strong>
-          </div>
+          <div class="metric-row"><span>當月總計時數</span><strong>${st.totalHours} 小時</strong></div>
+          <div class="metric-row"><span>減：政府公告行政時數</span><span>－ ${st.adminHours} 小時</span></div>
+          <div class="metric-row highlight"><span>多餘時數（扣行政時數）</span><strong>${st.excessHours >= 0 ? '+' : ''}${st.excessHours} 小時</strong></div>
           <div class="metric-row">
             <span>可報加班時數上限</span>
             <span style="display:inline-flex;align-items:center;gap:4px;">
               <input class="inline-num-input emp-ot-input tabular" data-emp-idx="${idx}" type="number" min="0" max="150" value="${emp.maxOvertime}" /> h
             </span>
           </div>
-          <div class="metric-row">
-            <span>扣可報加班後結餘</span>
-            <strong>${st.afterOvertime >= 0 ? '+' : ''}${st.afterOvertime} 小時</strong>
-          </div>
+          <div class="metric-row"><span>扣可報加班後結餘</span><strong>${st.afterOvertime >= 0 ? '+' : ''}${st.afterOvertime} 小時</strong></div>
           <div class="metric-row final ${isDanger ? 'danger' : ''}">
             <span>剩餘時數（已扣12，不可小於 -12）</span>
             <strong>${st.remainingAfter12 >= 0 ? '+' : ''}${st.remainingAfter12} 小時</strong>
@@ -914,11 +1083,8 @@
     if (apiUrl) {
       try {
         await apiCall({
-          action: 'updateMonthSettings',
-          ym: currentYm,
-          adminHours: newAdminH,
-          maxOvertimes: newOts,
-          operator: currentUser.name
+          action: 'updateMonthSettings', ym: currentYm,
+          adminHours: newAdminH, maxOvertimes: newOts, operator: currentUser.name
         });
         showToast('✅ 時數設定已更新並同步至 Google 試算表');
       } catch (err) {
@@ -929,7 +1095,7 @@
     }
   }
 
-  // ==================== TAB 4: 更新歷程（編輯歷史 ＋ 提出需求歷史） ====================
+  // ==================== TAB 4: 更新歷程 ====================
   function renderHistoryTab() {
     document.getElementById('subtab-edit').classList.toggle('active', historySubtab === 'edit');
     document.getElementById('subtab-request').classList.toggle('active', historySubtab === 'request');
@@ -957,9 +1123,11 @@
       }
 
       items.forEach((l) => {
-        const badgeCls = l.actionType.includes('自動') ? 'auto' : (l.actionType.includes('需求') ? 'req' : 'edit');
+        const isAuto = l.actionType.includes('自動');
+        const isReq = l.actionType.includes('需求');
+        const badgeCls = isAuto ? 'auto' : (isReq ? 'req' : 'edit');
         const card = document.createElement('div');
-        card.className = 'log-card';
+        card.className = 'log-card' + (isAuto ? ' is-auto' : isReq ? ' is-req' : '');
         card.innerHTML = `
           <div class="log-top">
             <div>
@@ -996,7 +1164,7 @@
 
       items.forEach((r) => {
         const card = document.createElement('div');
-        card.className = 'log-card';
+        card.className = 'log-card is-req';
         card.innerHTML = `
           <div class="log-top">
             <div>
@@ -1030,13 +1198,7 @@
     const basicComp = Number(document.getElementById('quota-comp').value) || 0;
     const basicExtraOff = Number(document.getElementById('quota-extra-off').value) || 0;
 
-    const res = FS.autoSchedule(m, {
-      includeBasicLeaves,
-      basicAnnual,
-      basicComp,
-      basicExtraOff
-    });
-
+    const res = FS.autoSchedule(m, { includeBasicLeaves, basicAnnual, basicComp, basicExtraOff });
     const box = document.getElementById('auto-preview-result');
     const applyBtn = document.getElementById('btn-apply-auto');
     box.classList.remove('hidden');
@@ -1044,7 +1206,7 @@
     if (!res.ok) {
       autoPreviewResult = null;
       applyBtn.classList.add('hidden');
-      box.innerHTML = `<div style="color:var(--primary);font-weight:700;">⚠️ 無法自動排假（偵測到需求衝突）：</div><div style="margin-top:6px;white-space:pre-line;">${escapeHtml(res.error)}</div>`;
+      box.innerHTML = `<div style="color:var(--coral-dark);font-weight:700;">⚠️ 無法自動排假（偵測到需求衝突）：</div><div style="margin-top:6px;white-space:pre-line;">${escapeHtml(res.error)}</div>`;
       return;
     }
 
@@ -1057,42 +1219,24 @@
     }).join('');
 
     const warnHtml = res.validation.warnings.length
-      ? `<div style="margin-top:8px;color:#B45309;font-size:12px;">⚠️ 提醒：${res.validation.warnings.map((w) => w.message).join('；')}</div>`
-      : `<div style="margin-top:8px;color:#166534;font-weight:700;font-size:12px;">✅ 檢核通過：每日 ≥ 1 人上班、連上 ≤ 2 天、連休 ≥ 2 天！</div>`;
+      ? `<div style="margin-top:8px;color:var(--amber-text);font-size:12px;">⚠️ 提醒：${res.validation.warnings.map((w) => w.message).join('；')}</div>`
+      : `<div style="margin-top:8px;color:var(--green-text);font-weight:700;font-size:12px;">✅ 檢核通過：每日 ≥ 1 人上班、連上 ≤ 2 天、連休 ≥ 2 天！</div>`;
 
-    box.innerHTML = `
-      <div style="font-weight:800;margin-bottom:6px;">試算完成（預計異動 ${res.diffCount} 格）</div>
-      ${lines}
-      ${warnHtml}
-    `;
+    box.innerHTML = `<div style="font-weight:800;margin-bottom:6px;">試算完成（預計異動 ${res.diffCount} 格）</div>${lines}${warnHtml}`;
   }
 
   async function applyAutoSchedule() {
     if (!autoPreviewResult) return;
     const { res, opts } = autoPreviewResult;
     const m = getMonthData(currentYm);
-
-    for (let d = 0; d < m.daysInMonth; d++) {
-      m.days[d].shifts = [...res.shiftsMatrix[d]];
-    }
+    for (let d = 0; d < m.daysInMonth; d++) m.days[d].shifts = [...res.shiftsMatrix[d]];
 
     const modeDesc = opts.includeBasicLeaves
       ? `含基本假別（休×${opts.basicAnnual}、補×${opts.basicComp}、○×${opts.basicExtraOff}）`
       : '純 2休2上＋組員需求';
     const statSummary = res.validation.stats.map((s) => `${s.employee.name}:${s.work}天`).join(' / ');
 
-    addLocalEditLog(
-      currentYm,
-      currentUser.name,
-      '執行自動排假',
-      `全月(1~${m.daysInMonth}日)`,
-      '全體(3人)',
-      `異動 ${res.diffCount} 格`,
-      statSummary,
-      modeDesc
-    );
-
-    // 將待排班的需求狀態更新為已排入
+    addLocalEditLog(currentYm, currentUser.name, '執行自動排假', `全月(1~${m.daysInMonth}日)`, '全體(3人)', `異動 ${res.diffCount} 格`, statSummary, modeDesc);
     (store.requestLogs || []).forEach((r) => {
       if (r.ym === currentYm && r.status === '待排班') r.status = '已排入';
     });
@@ -1105,12 +1249,8 @@
       try {
         showToast('正在將自動排假結果寫入 Google 試算表...');
         await apiCall({
-          action: 'saveSchedule',
-          ym: currentYm,
-          shiftsMatrix: res.shiftsMatrix,
-          actionType: '執行自動排假',
-          note: `${modeDesc}｜${statSummary}`,
-          operator: currentUser.name
+          action: 'saveSchedule', ym: currentYm, shiftsMatrix: res.shiftsMatrix,
+          actionType: '執行自動排假', note: `${modeDesc}｜${statSummary}`, operator: currentUser.name
         });
         showToast('✅ 自動排假已套用並同步至 Google 試算表！');
       } catch (err) {
@@ -1138,9 +1278,7 @@
       updateSyncIndicators();
       showToast(`✅ 成功連線試算表：${info.spreadsheetName}`);
       closeModal('modal-sync');
-      if (currentUser) {
-        await syncMonthFromCloud(currentYm);
-      }
+      if (currentUser) await syncMonthFromCloud(currentYm);
     } catch (err) {
       showToast('❌ 連線失敗：' + err.message);
     } finally {
@@ -1151,17 +1289,12 @@
 
   function copyShareLink() {
     const url = document.getElementById('api-url-input').value.trim() || apiUrl;
-    if (!url) {
-      showToast('請先填入 Apps Script 網址再產生組員連結');
-      return;
-    }
+    if (!url) { showToast('請先填入 Apps Script 網址再產生組員連結'); return; }
     const base = window.location.origin + window.location.pathname;
     const shareUrl = `${base}?api=${encodeURIComponent(url)}`;
     navigator.clipboard.writeText(shareUrl).then(() => {
       showToast('📋 已複製組員專用連結！傳到 LINE 群組點開即可自動連線');
-    }).catch(() => {
-      prompt('請複製下方組員專用連結：', shareUrl);
-    });
+    }).catch(() => prompt('請複製下方組員專用連結：', shareUrl));
   }
 
   async function copyGasCode() {
@@ -1176,17 +1309,8 @@
     }
   }
 
-  function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
   // ==================== 初始化與事件綁定 ====================
   function init() {
-    // 支援網址參數 ?api=... 自動綁定 Google 試算表（組員手機點連結免設定！）
     const params = new URLSearchParams(window.location.search);
     const paramApi = params.get('api');
     if (paramApi && paramApi.startsWith('https://script.google.com/')) {
@@ -1199,34 +1323,57 @@
     updateSyncIndicators();
     renderLoginMembers();
 
-    // 登入事件
     document.getElementById('btn-login').addEventListener('click', handleLoginSubmit);
-    document.getElementById('pin-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') handleLoginSubmit();
-    });
+    document.getElementById('pin-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') handleLoginSubmit(); });
     document.getElementById('btn-logout').addEventListener('click', logout);
 
-    // 導覽切換
     document.querySelectorAll('.desktop-nav-btn, .bottom-nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // 月份切換
+    // 檢視模式切換（週看板 / 月看板 / 直向月表）
+    document.querySelectorAll('#view-mode-group .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        scheduleViewMode = btn.dataset.view;
+        renderScheduleTab();
+      });
+    });
+
+    document.getElementById('btn-prev-week').addEventListener('click', () => {
+      if (boardWeekOffset > 0) { boardWeekOffset--; renderBoardSchedule(); }
+    });
+    document.getElementById('btn-next-week').addEventListener('click', () => {
+      const m = getMonthData(currentYm);
+      if (boardWeekOffset < Math.ceil(m.daysInMonth / 7) - 1) { boardWeekOffset++; renderBoardSchedule(); }
+    });
+
+    // 快速排班筆刷同步（頂部列 + 桌機右側面板）
+    document.querySelectorAll('#quick-brush-strip .brush-chip, #side-brush-list .side-brush-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeBrush = btn.dataset.brush;
+        syncBrushButtons();
+        if (activeBrush === 'modal') {
+          showToast('已切回「點擊詳細編輯」模式');
+        } else {
+          showToast(`快速排班筆刷：${activeBrush || '上班(空白)'}（點擊班表任一格即可直接填入）`);
+        }
+      });
+    });
+
     document.getElementById('month-select').addEventListener('change', (e) => {
       currentYm = e.target.value;
+      boardWeekOffset = 0;
       resetRequestDraft();
       renderAll();
       if (apiUrl) syncMonthFromCloud(currentYm);
     });
     document.getElementById('btn-refresh-cloud').addEventListener('click', () => syncMonthFromCloud(currentYm));
 
-    // 單格編輯 Modal
     document.querySelectorAll('#cell-shift-grid .shift-opt').forEach((btn) => {
       btn.addEventListener('click', () => updateCellShiftSelection(btn.dataset.val));
     });
     document.getElementById('btn-save-cell').addEventListener('click', saveCellEdit);
 
-    // 需求編輯
     document.getElementById('req-emp-select').addEventListener('change', (e) => {
       reqEmpIndex = Number(e.target.value);
       resetRequestDraft();
@@ -1244,25 +1391,25 @@
       openAutoModal();
     });
 
-    // 工時設定
     document.getElementById('btn-save-admin-hours').addEventListener('click', saveHoursSettings);
 
-    // 更新歷程篩選
     document.getElementById('subtab-edit').addEventListener('click', () => { historySubtab = 'edit'; renderHistoryTab(); });
     document.getElementById('subtab-request').addEventListener('click', () => { historySubtab = 'request'; renderHistoryTab(); });
     document.getElementById('history-emp-filter').addEventListener('change', renderHistoryTab);
     document.getElementById('history-month-filter').addEventListener('change', renderHistoryTab);
     document.getElementById('history-search').addEventListener('input', renderHistoryTab);
 
-    // 自動排假 Modal
     document.getElementById('btn-open-auto').addEventListener('click', openAutoModal);
+    document.getElementById('btn-brush-open-auto').addEventListener('click', openAutoModal);
+    document.getElementById('btn-side-auto').addEventListener('click', openAutoModal);
+    document.getElementById('btn-side-requests').addEventListener('click', () => switchTab('requests'));
+
     document.getElementById('auto-basic-toggle').addEventListener('change', (e) => {
       document.getElementById('auto-quota-wrap').style.opacity = e.target.checked ? '1' : '0.45';
     });
     document.getElementById('btn-run-preview').addEventListener('click', runAutoPreview);
     document.getElementById('btn-apply-auto').addEventListener('click', applyAutoSchedule);
 
-    // Google 試算表連動 Modal
     document.getElementById('btn-open-sync-from-login').addEventListener('click', () => openModal('modal-sync'));
     document.getElementById('btn-sync-modal').addEventListener('click', () => openModal('modal-sync'));
     document.getElementById('btn-save-api-url').addEventListener('click', saveApiUrl);
@@ -1275,17 +1422,13 @@
       showToast('已切回本機預載模式');
     });
 
-    // 關閉 Modal
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
     });
     document.querySelectorAll('.modal-backdrop').forEach((bg) => {
-      bg.addEventListener('click', (e) => {
-        if (e.target === bg) bg.classList.add('hidden');
-      });
+      bg.addEventListener('click', (e) => { if (e.target === bg) bg.classList.add('hidden'); });
     });
 
-    // 還原 session 登入狀態
     try {
       const savedUser = sessionStorage.getItem(USER_KEY);
       if (savedUser) {
