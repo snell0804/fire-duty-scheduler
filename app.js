@@ -32,8 +32,9 @@
 
   let reqEmpIndex = 0;
   let reqMode = 'off-休';
-  let draftReqOff = [];
-  let draftReqOn = [];
+  let reqViewMode = 'calendar'; // 'calendar' | 'table'
+  let draftReqOff = [[], [], []];
+  let draftReqOn = [[], [], []];
 
   let editingCell = null;
   let autoPreviewResult = null;
@@ -827,173 +828,340 @@
     }
   }
 
-  // ==================== TAB 2: 員工預排需求 ====================
+  // ==================== TAB 2: 員工預排需求（三人同表協作 ＋ 上下堆疊統計） ====================
   function resetRequestDraft() {
     const m = getMonthData(currentYm);
-    draftReqOff = m.days.map((d) => d.reqOff[reqEmpIndex] || '');
-    draftReqOn = m.days.map((d) => d.reqOn[reqEmpIndex] || '');
+    draftReqOff = [0, 1, 2].map((e) => m.days.map((d) => d.reqOff[e] || ''));
+    draftReqOn = [0, 1, 2].map((e) => m.days.map((d) => d.reqOn[e] || ''));
+  }
+
+  function applyReqModeToCell(empIdx, dayIdx) {
+    const m = getMonthData(currentYm);
+    const dayNum = dayIdx + 1;
+
+    if (reqMode === 'clear') {
+      draftReqOff[empIdx][dayIdx] = '';
+      draftReqOn[empIdx][dayIdx] = '';
+    } else if (reqMode === 'on') {
+      if (draftReqOn[empIdx][dayIdx]) {
+        draftReqOn[empIdx][dayIdx] = '';
+      } else {
+        draftReqOn[empIdx][dayIdx] = '上班';
+        draftReqOff[empIdx][dayIdx] = '';
+      }
+    } else if (reqMode.startsWith('off-')) {
+      const sym = reqMode.split('-')[1];
+      if (draftReqOff[empIdx][dayIdx] === sym) {
+        draftReqOff[empIdx][dayIdx] = '';
+      } else {
+        // 檢查另兩人是否都已標記不可上班
+        let otherOff = 0;
+        for (let e = 0; e < 3; e++) {
+          if (e !== empIdx && draftReqOff[e][dayIdx]) otherOff++;
+        }
+        if (otherOff >= 2) {
+          showToast(`⚠️ 撞期提醒：${dayNum}日另 2 位組員皆已排休，3 人同休會違反每日 ≥1 人上班！`);
+        }
+        draftReqOff[empIdx][dayIdx] = sym;
+        draftReqOn[empIdx][dayIdx] = '';
+      }
+    }
+    renderRequestsTab();
   }
 
   function renderRequestsTab() {
     const m = getMonthData(currentYm);
-    const empSel = document.getElementById('req-emp-select');
-    empSel.innerHTML = '';
-    m.employees.forEach((emp, i) => {
-      const opt = document.createElement('option');
-      opt.value = i;
-      opt.textContent = `${emp.name}（${emp.title}）`;
-      if (i === reqEmpIndex) opt.selected = true;
-      empSel.appendChild(opt);
-    });
-
-    const cal = document.getElementById('request-calendar');
-    cal.innerHTML = '';
-
-    FS.WEEKDAYS.forEach((w, idx) => {
-      const h = document.createElement('div');
-      h.className = 'cal-dow' + (idx === 0 ? ' sun' : idx === 6 ? ' sat' : '');
-      h.textContent = w;
-      cal.appendChild(h);
-    });
-
-    const firstDow = new Date(m.year, m.month - 1, 1).getDay();
-    for (let k = 0; k < firstDow; k++) {
-      const empty = document.createElement('div');
-      empty.className = 'cal-day empty';
-      cal.appendChild(empty);
+    if (!draftReqOff[0] || draftReqOff[0].length !== m.daysInMonth) {
+      resetRequestDraft();
     }
 
-    m.days.forEach((dayObj, i) => {
-      const myOff = draftReqOff[i] || '';
-      const myOn = draftReqOn[i] || '';
-
-      const peers = [];
-      let peerOffCount = 0;
-      for (let e = 0; e < 3; e++) {
-        if (e === reqEmpIndex) continue;
-        const shortName = m.employees[e].name.slice(-1);
-        if (dayObj.reqOff[e]) {
-          peerOffCount++;
-          peers.push(`<span class="peer-pill p-off">${shortName}休</span>`);
-        } else if (dayObj.reqOn[e]) {
-          peers.push(`<span class="peer-pill p-on">${shortName}上</span>`);
-        }
-      }
-
+    // 1. 渲染 3 位組員專屬配色膠囊（不需下拉，一眼切換）
+    const pillsWrap = document.getElementById('req-emp-pills');
+    pillsWrap.innerHTML = '';
+    m.employees.forEach((emp, i) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'cal-day';
-      if (dayObj.isWeekend) btn.classList.add('weekend');
-      if (myOff) btn.classList.add('has-off');
-      if (myOn) btn.classList.add('has-on');
-      if (myOff && peerOffCount >= 2) btn.classList.add('conflict-risk');
-
-      let tagHtml = '<span style="font-size:10px;color:#CBD5E1;">—</span>';
-      if (myOff) tagHtml = `<span class="cal-tag off">休:${myOff}</span>`;
-      else if (myOn) tagHtml = '<span class="cal-tag on">需上班</span>';
-
+      btn.className = 'req-emp-pill' + (i === reqEmpIndex ? ' active' : '');
+      btn.dataset.emp = String(i);
       btn.innerHTML = `
-        <span class="cal-num tabular">${dayObj.day}</span>
-        ${tagHtml}
-        <div class="cal-peers">${peers.join('')}</div>
+        <span class="mini-ava">${emp.short || emp.name.slice(-1)}</span>
+        <span>${emp.name}</span>
       `;
-
       btn.addEventListener('click', () => {
-        if (reqMode === 'clear') {
-          draftReqOff[i] = '';
-          draftReqOn[i] = '';
-        } else if (reqMode === 'on') {
-          if (draftReqOn[i]) draftReqOn[i] = '';
-          else { draftReqOn[i] = '上班'; draftReqOff[i] = ''; }
-        } else if (reqMode.startsWith('off-')) {
-          const sym = reqMode.split('-')[1];
-          if (draftReqOff[i] === sym) draftReqOff[i] = '';
-          else {
-            if (peerOffCount >= 2) {
-              showToast(`⚠️ 提醒：${dayObj.day}日另 2 位組員皆已填排休，3 人同休會違反每日 ≥1 人上班！`);
-            }
-            draftReqOff[i] = sym;
-            draftReqOn[i] = '';
-          }
-        }
+        reqEmpIndex = i;
         renderRequestsTab();
       });
-
-      cal.appendChild(btn);
+      pillsWrap.appendChild(btn);
     });
 
-    const offList = [];
-    const onList = [];
-    for (let i = 0; i < m.daysInMonth; i++) {
-      if (draftReqOff[i]) offList.push(`${i + 1}日(${draftReqOff[i]})`);
-      if (draftReqOn[i]) onList.push(`${i + 1}日`);
+    // 2. 同步檢視切換按鈕（月曆協作 / 三人並排表）
+    document.querySelectorAll('#req-view-group .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.reqView === reqViewMode);
+    });
+    const calEl = document.getElementById('request-calendar');
+    const tableWrap = document.getElementById('request-table-wrap');
+    calEl.classList.toggle('hidden', reqViewMode !== 'calendar');
+    tableWrap.classList.toggle('hidden', reqViewMode !== 'table');
+
+    // 3A. 渲染三人同格協作月曆
+    if (reqViewMode === 'calendar') {
+      calEl.innerHTML = '';
+      FS.WEEKDAYS.forEach((w, idx) => {
+        const h = document.createElement('div');
+        h.className = 'cal-dow' + (idx === 0 ? ' sun' : idx === 6 ? ' sat' : '');
+        h.textContent = w;
+        calEl.appendChild(h);
+      });
+
+      const firstDow = new Date(m.year, m.month - 1, 1).getDay();
+      for (let k = 0; k < firstDow; k++) {
+        const empty = document.createElement('div');
+        empty.className = 'cal-day empty';
+        calEl.appendChild(empty);
+      }
+
+      m.days.forEach((dayObj, i) => {
+        let offCnt = 0;
+        for (let e = 0; e < 3; e++) {
+          if (draftReqOff[e][i]) offCnt++;
+        }
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cal-day';
+        if (dayObj.isWeekend) btn.classList.add('weekend');
+        if (offCnt === 2) btn.classList.add('has-tight');
+        if (offCnt >= 3) btn.classList.add('conflict-risk');
+
+        const statusBadge = offCnt >= 3
+          ? '<span class="cal-status-mini clash">撞期</span>'
+          : (offCnt === 2 ? '<span class="cal-status-mini tight">剩1</span>' : '');
+
+        // 每天格內同時列出三位組員各自獨立底色的需求列
+        const triRowsHtml = m.employees.map((emp, e) => {
+          const shortN = emp.short || emp.name.slice(-1);
+          const offVal = draftReqOff[e][i] || '';
+          const onVal = draftReqOn[e][i] || '';
+          if (offVal) {
+            const symCls = ['休', '補', '公', '○'].includes(offVal) ? `s-${offVal}` : 's-○';
+            return `<div class="tri-slot emp-${e} kind-off"><span>${shortN}</span><span class="tri-sym ${symCls}">${escapeHtml(offVal)}</span></div>`;
+          }
+          if (onVal) {
+            return `<div class="tri-slot emp-${e} kind-on"><span>${shortN}</span><span class="tri-sym s-on">✓上</span></div>`;
+          }
+          return `<div class="tri-slot is-empty"><span>${shortN}</span><span>·</span></div>`;
+        }).join('');
+
+        btn.innerHTML = `
+          <div class="cal-day-head">
+            <span class="cal-num tabular">${dayObj.day}</span>
+            ${statusBadge}
+          </div>
+          <div class="cal-tri-rows">${triRowsHtml}</div>
+        `;
+
+        btn.addEventListener('click', () => applyReqModeToCell(reqEmpIndex, i));
+        calEl.appendChild(btn);
+      });
+    } else {
+      // 3B. 渲染三人並排直向協調表（點擊任一人的格子即直接標記該員）
+      m.employees.forEach((emp, e) => {
+        document.getElementById(`req-th-${e}`).textContent = emp.name;
+      });
+      const tbody = document.getElementById('request-table-tbody');
+      tbody.innerHTML = '';
+
+      m.days.forEach((dayObj, i) => {
+        let offCnt = 0;
+        for (let e = 0; e < 3; e++) {
+          if (draftReqOff[e][i]) offCnt++;
+        }
+
+        const tr = document.createElement('tr');
+        if (dayObj.isWeekend) tr.classList.add('is-weekend');
+        if (offCnt >= 3) tr.classList.add('is-clash');
+
+        const tdDate = document.createElement('td');
+        tdDate.className = 'date-cell tabular';
+        tdDate.innerHTML = `<span>${dayObj.day}</span><span class="date-dow">(${dayObj.weekday})</span>`;
+        tr.appendChild(tdDate);
+
+        for (let e = 0; e < 3; e++) {
+          const td = document.createElement('td');
+          const offVal = draftReqOff[e][i] || '';
+          const onVal = draftReqOn[e][i] || '';
+          const cellBtn = document.createElement('button');
+          cellBtn.type = 'button';
+          cellBtn.className = `req-cell-btn emp-${e}` + (offVal ? ' kind-off' : onVal ? ' kind-on' : '');
+          if (offVal) {
+            const symCls = ['休', '補', '公', '○'].includes(offVal) ? `s-${offVal}` : 's-○';
+            cellBtn.innerHTML = `<span>不可上班</span><span class="tri-sym ${symCls}">${escapeHtml(offVal)}</span>`;
+          } else if (onVal) {
+            cellBtn.innerHTML = `<span>✓ 需要上班</span>`;
+          } else {
+            cellBtn.innerHTML = `<span style="color:#CBD5E1;font-weight:500;">—</span>`;
+          }
+          cellBtn.addEventListener('click', () => {
+            reqEmpIndex = e;
+            applyReqModeToCell(e, i);
+          });
+          td.appendChild(cellBtn);
+          tr.appendChild(td);
+        }
+
+        const tdStatus = document.createElement('td');
+        if (offCnt >= 3) {
+          tdStatus.innerHTML = '<span class="staff-badge zero">撞期</span>';
+        } else if (offCnt === 2) {
+          tdStatus.innerHTML = '<span class="cal-status-mini tight">剩1人</span>';
+        } else {
+          tdStatus.innerHTML = '<span class="staff-badge ok-spare">OK</span>';
+        }
+        tr.appendChild(tdStatus);
+        tbody.appendChild(tr);
+      });
     }
-    const empName = m.employees[reqEmpIndex].name;
+
+    // 4. 下方欄位：三人上下堆疊本月待提交需求摘要（參考 image.png + image_2.png）
+    const clashDays = [];
+    for (let i = 0; i < m.daysInMonth; i++) {
+      let c = 0;
+      for (let e = 0; e < 3; e++) if (draftReqOff[e][i]) c++;
+      if (c >= 3) clashDays.push(`${i + 1}日(${m.days[i].weekday})`);
+    }
+
+    let totalDirty = 0;
+    const stackItemsHtml = m.employees.map((emp, e) => {
+      const offList = [];
+      const onList = [];
+      const typeCounts = { 休: 0, 補: 0, 公: 0, '○': 0 };
+      let dirtyCount = 0;
+
+      for (let i = 0; i < m.daysInMonth; i++) {
+        const dOff = draftReqOff[e][i] || '';
+        const dOn = draftReqOn[e][i] || '';
+        const sOff = m.days[i].reqOff[e] || '';
+        const sOn = m.days[i].reqOn[e] || '';
+        if (dOff !== sOff || dOn !== sOn) dirtyCount++;
+        if (dOff) {
+          offList.push(`${i + 1}日(${dOff})`);
+          if (typeCounts[dOff] !== undefined) typeCounts[dOff]++;
+          else typeCounts['○']++;
+        }
+        if (dOn) onList.push(`${i + 1}日`);
+      }
+      totalDirty += dirtyCount;
+
+      const breakdownStr = `特休 ${typeCounts['休']} ｜ 補休 ${typeCounts['補']} ｜ 公假 ${typeCounts['公']} ｜ 輪休 ${typeCounts['○']}`;
+      return `
+        <div class="req-stack-item emp-${e}">
+          <div class="req-stack-item-head">
+            <span class="req-stack-name"><span class="req-stack-bar"></span>${emp.name} 本月待提交需求摘要</span>
+            <span class="req-stack-counts tabular">
+              排休 ${offList.length} 天 · 需上班 ${onList.length} 天
+              ${dirtyCount > 0 ? `<span class="req-stack-dirty">未提交 ${dirtyCount} 項</span>` : ''}
+            </span>
+          </div>
+          <div class="req-stack-line">
+            <span class="rl-lbl">不可上班／想排休（${offList.length}天）：</span>
+            <span class="${offList.length ? 'rl-val' : 'rl-empty'} tabular">${offList.length ? offList.join('、') : '尚未選擇'}</span>
+          </div>
+          <div class="req-stack-line">
+            <span class="rl-lbl">需要上班／想上班（${onList.length}天）：</span>
+            <span class="${onList.length ? 'rl-on-val' : 'rl-empty'} tabular">${onList.length ? onList.join('、') : '尚未選擇'}</span>
+          </div>
+          <div class="req-stack-sub tabular">假別統計：${breakdownStr}</div>
+        </div>
+      `;
+    }).join('');
+
+    const clashBanner = clashDays.length
+      ? `<div class="req-stack-clash-alert">⚠️ 偵測到 3 人同日排休撞期：${clashDays.join('、')}（請協調至少 1 人改為上班或取消排休）</div>`
+      : '';
+
     document.getElementById('req-summary-box').innerHTML = `
-      <div style="font-weight:800;margin-bottom:4px;">${empName} 本月待提交需求摘要</div>
-      <div>🟡 <strong>不可上班／想排休（${offList.length}天）：</strong>${offList.length ? offList.join('、') : '尚未選擇'}</div>
-      <div style="margin-top:4px;">🔵 <strong>需要上班／想上班（${onList.length}天）：</strong>${onList.length ? onList.join('、') : '尚未選擇'}</div>
+      <div class="req-stack-header">
+        <span class="req-stack-title">本月待提交需求（三人同步對照統計）</span>
+        <span class="req-stack-meta tabular">${FS.formatYmLabel(currentYm)}${totalDirty > 0 ? ` · 共 ${totalDirty} 處待提交` : ' · 已同步'}</span>
+      </div>
+      ${clashBanner}
+      ${stackItemsHtml}
     `;
   }
 
   async function saveRequestsSubmit() {
     const m = getMonthData(currentYm);
-    const empName = m.employees[reqEmpIndex].name;
     const reason = document.getElementById('req-reason-input').value.trim();
+    const changedEmpIndices = [];
 
-    const changedOff = [];
-    const changedOn = [];
-    const cleared = [];
+    for (let e = 0; e < 3; e++) {
+      const empName = m.employees[e].name;
+      const changedOff = [];
+      const changedOn = [];
+      const cleared = [];
 
-    for (let i = 0; i < m.daysInMonth; i++) {
-      const d = i + 1;
-      const oldOff = m.days[i].reqOff[reqEmpIndex] || '';
-      const oldOn = m.days[i].reqOn[reqEmpIndex] || '';
-      const newOff = draftReqOff[i] || '';
-      const newOn = draftReqOn[i] || '';
+      for (let i = 0; i < m.daysInMonth; i++) {
+        const d = i + 1;
+        const oldOff = m.days[i].reqOff[e] || '';
+        const oldOn = m.days[i].reqOn[e] || '';
+        const newOff = draftReqOff[e][i] || '';
+        const newOn = draftReqOn[e][i] || '';
 
-      const dateTag = `${currentYm.slice(0, 3)}/${currentYm.slice(3, 5)}/${String(d).padStart(2, '0')}`;
-      if (newOff !== oldOff) {
-        if (newOff) changedOff.push(`${dateTag}(${newOff})`);
-        else if (oldOff) cleared.push(`${dateTag}(取消休:${oldOff})`);
+        const dateTag = `${currentYm.slice(0, 3)}/${currentYm.slice(3, 5)}/${String(d).padStart(2, '0')}`;
+        if (newOff !== oldOff) {
+          if (newOff) changedOff.push(`${dateTag}(${newOff})`);
+          else if (oldOff) cleared.push(`${dateTag}(取消休:${oldOff})`);
+        }
+        if (newOn !== oldOn) {
+          if (newOn) changedOn.push(`${dateTag}(需上班)`);
+          else if (oldOn) cleared.push(`${dateTag}(取消需上班)`);
+        }
+
+        m.days[i].reqOff[e] = newOff;
+        m.days[i].reqOn[e] = newOn;
       }
-      if (newOn !== oldOn) {
-        if (newOn) changedOn.push(`${dateTag}(需上班)`);
-        else if (oldOn) cleared.push(`${dateTag}(取消需上班)`);
-      }
 
-      m.days[i].reqOff[reqEmpIndex] = newOff;
-      m.days[i].reqOn[reqEmpIndex] = newOn;
+      if (changedOff.length || changedOn.length || cleared.length) {
+        changedEmpIndices.push(e);
+        if (changedOff.length) addLocalRequestLog(currentYm, empName, '提出排休需求', changedOff.join(', '), '不可上班／想排休', reason, '待排班');
+        if (changedOn.length) addLocalRequestLog(currentYm, empName, '提出上班需求', changedOn.join(', '), '需要上班／想上班', reason, '待排班');
+        if (cleared.length) addLocalRequestLog(currentYm, empName, '取消／調整需求', cleared.join(', '), '清除原需求', reason, '已取消');
+
+        const summary = [...changedOff, ...changedOn, ...cleared].join('、');
+        addLocalEditLog(currentYm, currentUser.name, '提交排班需求', '多日', empName, '-', summary, reason || '三人同表協調提交');
+      }
     }
 
-    if (!changedOff.length && !changedOn.length && !cleared.length) {
-      showToast('需求內容沒有變更');
+    if (!changedEmpIndices.length) {
+      showToast('三人需求內容目前沒有新變更');
       return;
     }
 
-    if (changedOff.length) addLocalRequestLog(currentYm, empName, '提出排休需求', changedOff.join(', '), '不可上班／想排休', reason, '待排班');
-    if (changedOn.length) addLocalRequestLog(currentYm, empName, '提出上班需求', changedOn.join(', '), '需要上班／想上班', reason, '待排班');
-    if (cleared.length) addLocalRequestLog(currentYm, empName, '取消／調整需求', cleared.join(', '), '清除原需求', reason, '已取消');
-
-    const summary = [...changedOff, ...changedOn, ...cleared].join('、');
-    addLocalEditLog(currentYm, currentUser.name, '提交排班需求', '多日', empName, '-', summary, reason || '由手機網站提交');
     saveLocalStore();
     document.getElementById('req-reason-input').value = '';
     renderAll();
 
     if (apiUrl) {
       try {
-        showToast('正在將需求同步至 Google 試算表...');
-        await apiCall({
-          action: 'saveRequests', ym: currentYm, empIndex: reqEmpIndex,
-          reqOff: draftReqOff, reqOn: draftReqOn, reason, operator: currentUser.name
-        });
-        showToast('✅ 需求已提交並寫入 Google 試算表與歷程！');
+        showToast(`正在同步 ${changedEmpIndices.length} 位組員需求至 Google 試算表...`);
+        for (const e of changedEmpIndices) {
+          await apiCall({
+            action: 'saveRequests',
+            ym: currentYm,
+            empIndex: e,
+            reqOff: draftReqOff[e],
+            reqOn: draftReqOn[e],
+            reason,
+            operator: currentUser.name
+          });
+        }
+        showToast('✅ 已完成三人需求提交並同步至 Google 試算表與歷程！');
       } catch (err) {
         showToast('⚠️ 本地已記錄，試算表同步失敗：' + err.message);
       }
     } else {
-      showToast('✅ 需求已儲存並寫入「提出需求歷史」');
+      const names = changedEmpIndices.map((e) => m.employees[e].name).join('、');
+      showToast(`✅ 已提交 ${names} 的需求並寫入「提出需求歷史」`);
     }
   }
 
@@ -1374,10 +1542,16 @@
     });
     document.getElementById('btn-save-cell').addEventListener('click', saveCellEdit);
 
-    document.getElementById('req-emp-select').addEventListener('change', (e) => {
-      reqEmpIndex = Number(e.target.value);
+    document.querySelectorAll('#req-view-group .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        reqViewMode = btn.dataset.reqView;
+        renderRequestsTab();
+      });
+    });
+    document.getElementById('btn-reset-req-draft').addEventListener('click', () => {
       resetRequestDraft();
       renderRequestsTab();
+      showToast('已還原為目前儲存的需求狀態');
     });
     document.querySelectorAll('#req-mode-bar .mode-chip').forEach((chip) => {
       chip.addEventListener('click', () => {

@@ -240,20 +240,32 @@
         </div>
       </section>
 
-      <!-- ===== TAB 2: 員工預排需求（不可上班／需要上班） ===== -->
+      <!-- ===== TAB 2: 員工預排需求（三人同表協調 ＋ 上下堆疊統計） ===== -->
       <section id="tab-requests" class="tab-panel hidden">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">員工預排需求（不可上班／需要上班）</h2>
-              <p class="card-subtitle">選擇標記類別後直接點擊日期；日曆同步顯示另外兩位組員已填日期避免撞期</p>
+              <h2 class="card-title">員工預排需求（三人同表協調）</h2>
+              <p class="card-subtitle">同一表單即時顯示三人個別需求，不同人員以專屬底色、不同選擇以淺底(排休)／實心(需上班)區別</p>
             </div>
-            <div>
-              <select id="req-emp-select" class="select-control"></select>
+            <div class="segmented-control" id="req-view-group" aria-label="需求檢視模式">
+              <button class="seg-btn active" data-req-view="calendar" type="button">月曆協作</button>
+              <button class="seg-btn" data-req-view="table" type="button">三人並排表</button>
             </div>
           </div>
 
           <div class="req-panel">
+            <!-- 步驟 1：選擇目前要標記的組員（專屬色膠囊） -->
+            <div class="req-controls-top">
+              <div>
+                <span class="field-label" style="margin-bottom:6px;">1. 選擇填寫人員（三人皆可同表協調）</span>
+                <div class="req-emp-pills" id="req-emp-pills"></div>
+              </div>
+              <button id="btn-reset-req-draft" class="btn btn-ghost btn-sm" type="button">↺ 還原未提交變更</button>
+            </div>
+
+            <!-- 步驟 2：選擇標記類別 -->
+            <span class="field-label" style="margin-bottom:6px;">2. 選擇需求類別，再點擊下方日期</span>
             <div class="req-mode-bar" id="req-mode-bar">
               <button class="mode-chip active" data-mode="off-休" type="button">不可上班：休(特休)</button>
               <button class="mode-chip" data-mode="off-補" type="button">不可上班：補(補休)</button>
@@ -263,16 +275,42 @@
               <button class="mode-chip" data-mode="clear" type="button">清除標記</button>
             </div>
 
+            <!-- 顏色識別圖例 -->
+            <div class="req-legend-bar">
+              <span class="req-legend-chip"><span class="req-legend-dot" style="background:#0284C7;"></span>陳韋志（天藍）</span>
+              <span class="req-legend-chip"><span class="req-legend-dot" style="background:#EA580C;"></span>陳慶沛（暖橘）</span>
+              <span class="req-legend-chip"><span class="req-legend-dot" style="background:#0D9488;"></span>沈治宇（翠青）</span>
+              <span style="color:var(--text-muted);">｜ 淺底＋色條＝不可上班（休／補／公／○） ｜ 深實心底＝需要上班（✓上）</span>
+            </div>
+
+            <!-- 檢視 A：三人同格協作月曆 -->
             <div id="request-calendar" class="calendar-grid"></div>
 
-            <div id="req-summary-box" class="preview-box"></div>
+            <!-- 檢視 B：三人並排直向協調表（點擊任一組員格即直接標記該員） -->
+            <div id="request-table-wrap" class="req-table-wrap hidden">
+              <table class="req-collab-table">
+                <thead>
+                  <tr>
+                    <th style="width:68px;">日期</th>
+                    <th class="col-emp-0" id="req-th-0">陳韋志</th>
+                    <th class="col-emp-1" id="req-th-1">陳慶沛</th>
+                    <th class="col-emp-2" id="req-th-2">沈治宇</th>
+                    <th style="width:62px;">狀態</th>
+                  </tr>
+                </thead>
+                <tbody id="request-table-tbody"></tbody>
+              </table>
+            </div>
+
+            <!-- 下方欄位：三人上下堆疊本月待提交需求摘要（仿 image.png + image_2.png） -->
+            <div id="req-summary-box" class="req-stacked-summary"></div>
 
             <label class="field-label" for="req-reason-input">事由備註（將一併記錄至提出需求歷史）</label>
-            <input id="req-reason-input" class="input-control" type="text" placeholder="例如：家中有事、火調訓、常訓、返鄉..." style="margin-bottom:14px;" />
+            <input id="req-reason-input" class="input-control" type="text" placeholder="例如：家中有事、火調訓、常訓、三人協調後調整..." style="margin-bottom:14px;" />
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button id="btn-save-requests" class="btn btn-primary" style="flex:1;" type="button">💾 提交需求並寫入歷程</button>
-              <button id="btn-auto-after-req" class="btn btn-mint" type="button">⚡ 依需求自動排假</button>
+              <button id="btn-save-requests" class="btn btn-primary" style="flex:1;" type="button">💾 提交三人變更需求並寫入歷程</button>
+              <button id="btn-auto-after-req" class="btn btn-mint" type="button">⚡ 依三人需求自動排假</button>
             </div>
           </div>
         </div>

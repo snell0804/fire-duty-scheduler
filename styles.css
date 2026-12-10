@@ -1336,15 +1336,84 @@ html, body {
 .note-placeholder { color: #CBD5E1; }
 
 /* ===========================
-   REQUESTS CALENDAR TAB
+   REQUESTS COLLABORATIVE TAB（三人同表協調 ＋ 上下堆疊統計）
    =========================== */
 .req-panel { padding: 16px; }
+
+.req-controls-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #EEF2F6;
+}
+
+.req-emp-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.req-emp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 13px 0 6px;
+  border-radius: 999px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.req-emp-pill .mini-ava {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #FFF;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+}
+
+.req-emp-pill[data-emp="0"] .mini-ava { background: #0284C7; }
+.req-emp-pill[data-emp="1"] .mini-ava { background: #EA580C; }
+.req-emp-pill[data-emp="2"] .mini-ava { background: #0D9488; }
+
+.req-emp-pill[data-emp="0"].active {
+  background: #E0F2FE;
+  border-color: #0284C7;
+  color: #0369A1;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+}
+.req-emp-pill[data-emp="1"].active {
+  background: #FFEDD5;
+  border-color: #EA580C;
+  color: #9A3412;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
+}
+.req-emp-pill[data-emp="2"].active {
+  background: #CCFBF1;
+  border-color: #0D9488;
+  color: #0F766E;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+}
 
 .req-mode-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: 7px;
+  margin-bottom: 12px;
 }
 
 .mode-chip {
@@ -1369,9 +1438,38 @@ html, body {
 .mode-chip[data-mode="on"].active { background: #0284C7; border-color: #0284C7; }
 .mode-chip[data-mode="clear"].active { background: var(--coral); border-color: var(--coral); }
 
+.req-legend-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.req-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+
+.req-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+/* 三人同格協作月曆 */
 .calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 16px;
 }
@@ -1387,43 +1485,308 @@ html, body {
 .cal-dow.sun, .cal-dow.sat { color: #DC2626; }
 
 .cal-day {
-  min-height: 66px;
-  padding: 6px 4px;
+  min-height: 92px;
+  padding: 5px 4px;
   border: 1.5px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 3px;
   transition: all 0.13s;
   font-family: inherit;
+  text-align: left;
 }
 
-.cal-day:hover { border-color: var(--primary); transform: translateY(-1px); }
-.cal-day.empty { border: none; background: transparent; cursor: default; }
-.cal-day .cal-num { font-size: 13px; font-weight: 800; color: var(--text); }
+.cal-day:hover { border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(21, 155, 213, 0.12); }
+.cal-day.empty { border: none; background: transparent; cursor: default; min-height: 0; }
+.cal-day.empty:hover { transform: none; box-shadow: none; }
+
+.cal-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  margin-bottom: 1px;
+}
+
+.cal-day .cal-num { font-size: 12.5px; font-weight: 800; color: var(--text); }
 .cal-day.weekend .cal-num { color: #DC2626; }
-.cal-day.has-off { background: #FFF8E6; border-color: #F5A623; }
-.cal-day.has-on { background: var(--primary-soft); border-color: var(--primary); }
-.cal-day.conflict-risk { box-shadow: inset 0 0 0 1.5px var(--coral); }
 
-.cal-tag {
-  font-size: 11px;
+.cal-status-mini {
+  font-size: 9.5px;
   font-weight: 800;
-  padding: 1px 6px;
-  border-radius: 6px;
-  line-height: 1.3;
+  padding: 0 4px;
+  border-radius: 4px;
+  line-height: 1.4;
 }
 
-.cal-tag.off { background: #FDE68A; color: #925600; }
-.cal-tag.on { background: #BAE6FD; color: #0369A1; }
+.cal-status-mini.tight { background: #FEF3C7; color: #9A5B00; }
+.cal-status-mini.clash { background: #DC2626; color: #FFF; }
 
-.cal-peers { display: flex; gap: 3px; margin-top: 2px; }
-.peer-pill { font-size: 9px; font-weight: 700; padding: 0 3px; border-radius: 4px; }
-.peer-pill.p-off { background: #FEE2E2; color: #B91C1C; }
-.peer-pill.p-on { background: #DBEAFE; color: #1D4ED8; }
+.cal-day.has-tight { background: #FFFDF5; border-color: #FCD34D; }
+.cal-day.conflict-risk { background: #FFF1F2; border-color: #EF4444; box-shadow: inset 0 0 0 1px #EF4444; }
+
+.cal-tri-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  flex: 1;
+}
+
+/* 三位組員各自不同專屬底色 + 不可上班/需要上班樣式區別 */
+.tri-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 1.5px 4px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  border-left: 3px solid transparent;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tri-slot.is-empty {
+  background: transparent;
+  color: #CBD5E1;
+  font-weight: 500;
+  border-left-color: transparent;
+  padding: 0 4px;
+  font-size: 9.5px;
+}
+
+/* 陳韋志（天藍系） */
+.tri-slot.emp-0.kind-off { background: #E0F2FE; border-left-color: #0284C7; color: #0369A1; }
+.tri-slot.emp-0.kind-on  { background: #0284C7; border-left-color: #0369A1; color: #FFFFFF; }
+
+/* 陳慶沛（暖橘系） */
+.tri-slot.emp-1.kind-off { background: #FFEDD5; border-left-color: #EA580C; color: #9A3412; }
+.tri-slot.emp-1.kind-on  { background: #EA580C; border-left-color: #9A3412; color: #FFFFFF; }
+
+/* 沈治宇（翡翠青系） */
+.tri-slot.emp-2.kind-off { background: #CCFBF1; border-left-color: #0D9488; color: #0F766E; }
+.tri-slot.emp-2.kind-on  { background: #0D9488; border-left-color: #115E59; color: #FFFFFF; }
+
+.tri-sym {
+  font-size: 9.5px;
+  padding: 0 3.5px;
+  border-radius: 3px;
+  font-weight: 800;
+}
+
+.tri-sym.s-休 { background: #14B8A6; color: #FFF; }
+.tri-sym.s-補 { background: #F59E0B; color: #FFF; }
+.tri-sym.s-公 { background: #0EA5E9; color: #FFF; }
+.tri-sym.s-○ { background: #64748B; color: #FFF; }
+.tri-sym.s-on { background: rgba(255,255,255,0.26); color: #FFF; }
+
+/* 三人並排直向需求協調表（手機上也可零擠壓逐格點擊） */
+.req-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.req-collab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.req-collab-table th {
+  background: #F4F8FB;
+  padding: 9px 6px;
+  border-bottom: 1.5px solid var(--border);
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.req-collab-table th.col-emp-0 { color: #0369A1; background: #F0F9FF; }
+.req-collab-table th.col-emp-1 { color: #9A3412; background: #FFF7ED; }
+.req-collab-table th.col-emp-2 { color: #0F766E; background: #F0FDFA; }
+
+.req-collab-table td {
+  padding: 5px 4px;
+  border-bottom: 1px solid #EEF2F6;
+  text-align: center;
+}
+
+.req-collab-table tr.is-clash { background: #FFF1F2; }
+
+.req-cell-btn {
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px dashed #DCE6F0;
+  background: #FFF;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: all 0.12s;
+}
+
+.req-cell-btn:hover { border-style: solid; border-color: var(--primary); }
+.req-cell-btn.emp-0.kind-off { background: #E0F2FE; border: 1.5px solid #38BDF8; color: #0369A1; }
+.req-cell-btn.emp-0.kind-on  { background: #0284C7; border: 1.5px solid #0369A1; color: #FFF; }
+.req-cell-btn.emp-1.kind-off { background: #FFEDD5; border: 1.5px solid #FB923C; color: #9A3412; }
+.req-cell-btn.emp-1.kind-on  { background: #EA580C; border: 1.5px solid #9A3412; color: #FFF; }
+.req-cell-btn.emp-2.kind-off { background: #CCFBF1; border: 1.5px solid #2DD4BF; color: #0F766E; }
+.req-cell-btn.emp-2.kind-on  { background: #0D9488; border: 1.5px solid #115E59; color: #FFF; }
+
+/* 下方：三人上下堆疊本月待提交需求摘要卡片（參考 image.png + image_2.png） */
+.req-stacked-summary {
+  background: #1B222C;
+  color: #F1F5F9;
+  border-radius: 16px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-md);
+}
+
+.req-stack-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.req-stack-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.req-stack-meta {
+  font-size: 12px;
+  color: #94A3B8;
+}
+
+.req-stack-clash-alert {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #FCA5A5;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.req-stack-item {
+  padding: 10px 0;
+}
+
+.req-stack-item + .req-stack-item {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.req-stack-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.req-stack-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.req-stack-bar {
+  width: 4px;
+  height: 15px;
+  border-radius: 99px;
+  display: inline-block;
+}
+
+.req-stack-item.emp-0 .req-stack-bar { background: #38BDF8; }
+.req-stack-item.emp-0 .req-stack-name { color: #7DD3FC; }
+.req-stack-item.emp-1 .req-stack-bar { background: #FB923C; }
+.req-stack-item.emp-1 .req-stack-name { color: #FDBA74; }
+.req-stack-item.emp-2 .req-stack-bar { background: #34D399; }
+.req-stack-item.emp-2 .req-stack-name { color: #6EE7B7; }
+
+.req-stack-counts {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #CBD5E1;
+}
+
+.req-stack-dirty {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  background: rgba(250, 204, 21, 0.2);
+  color: #FDE047;
+}
+
+.req-stack-line {
+  font-size: 13px;
+  line-height: 1.65;
+  color: #E2E8F0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+}
+
+.req-stack-line .rl-lbl {
+  color: #94A3B8;
+  font-size: 12.5px;
+  min-width: 142px;
+}
+
+.req-stack-line .rl-val {
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.req-stack-line .rl-empty {
+  color: #64748B;
+  font-weight: 500;
+}
+
+.req-stack-line .rl-on-val {
+  font-weight: 700;
+  color: #5EEAD4;
+}
+
+.req-stack-sub {
+  font-size: 11.5px;
+  color: #94A3B8;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .cal-day { min-height: 82px; padding: 4px 2px; }
+  .tri-slot { font-size: 9.5px; padding: 1px 2px; }
+  .tri-sym { font-size: 8.5px; padding: 0 2px; }
+}
 
 /* ===========================
    HOURS STATS CARDS
