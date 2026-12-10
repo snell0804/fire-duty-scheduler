@@ -140,7 +140,7 @@
           <div class="brush-strip" id="quick-brush-strip">
             <span class="brush-label">點選工具：</span>
             <button class="brush-chip active" data-brush="modal" type="button">🔍 點格詳編</button>
-            <button class="brush-chip" data-brush="" type="button">⬜ 空白(上班22h)</button>
+            <button class="brush-chip" data-brush="" type="button">🟥 上班(22h)</button>
             <button class="brush-chip" data-brush="○" type="button">○ 輪休(0h)</button>
             <button class="brush-chip" data-brush="補" type="button">補 補休(+12h)</button>
             <button class="brush-chip" data-brush="休" type="button">休 特休(+8h)</button>
@@ -174,7 +174,7 @@
               <div class="card-header">
                 <div>
                   <h2 id="schedule-heading" class="card-title">116年01月 排班表</h2>
-                  <p class="card-subtitle">上班顯示為空白格；右上角黃點＝不可上班需求、藍點＝需要上班需求</p>
+                  <p class="card-subtitle">赤紅標示為「上班」（同步至 Google 試算表維持空白格相容公式）；黃點＝不可上班、藍點＝需上班</p>
                 </div>
               </div>
               <div class="table-scroll">
@@ -205,8 +205,8 @@
                 <span style="font-size:11px;color:var(--text-muted);">含備註</span>
               </button>
               <button class="side-brush-btn" data-brush="" type="button">
-                <span><span class="dot-color" style="background:#FFFFFF;border:1.5px solid #94A3B8;"></span>上班（空白）</span>
-                <span style="font-size:11px;">22h</span>
+                <span><span class="dot-color" style="background:#DC2626;"></span>上班（執勤）</span>
+                <span style="font-size:11px;color:#DC2626;font-weight:800;">22h</span>
               </button>
               <button class="side-brush-btn" data-brush="○" type="button">
                 <span><span class="dot-color" style="background:#94A3B8;"></span>輪休（○）</span>
@@ -228,7 +228,7 @@
 
             <div class="side-info-box">
               <div><strong>排班與工時規則</strong></div>
-              <div>• 每日上班 22 小時（空白格）</div>
+              <div>• 每日上班 22 小時（試算表存為空白格）</div>
               <div>• 補休 +12h ｜ 特休 +8h ｜ 公假 +8h</div>
               <div>• 每日 ≥ 1 人上班、連上 ≤ 2 天、連休 ≥ 2 天</div>
               <div>• 餘數已扣12 不可小於 -12</div>
@@ -391,7 +391,7 @@
 
       <label class="field-label">選擇班別</label>
       <div class="shift-picker-grid" id="cell-shift-grid">
-        <button class="shift-opt" data-val="" type="button"><span class="sym">空白</span><span class="lbl">上班 22h</span></button>
+        <button class="shift-opt" data-val="" type="button"><span class="sym" style="color:#DC2626;">上班</span><span class="lbl">執勤 22h</span></button>
         <button class="shift-opt" data-val="○" type="button"><span class="sym">○</span><span class="lbl">輪休 0h</span></button>
         <button class="shift-opt" data-val="休" type="button"><span class="sym">休</span><span class="lbl">特休 +8h</span></button>
         <button class="shift-opt" data-val="補" type="button"><span class="sym">補</span><span class="lbl">補休 +12h</span></button>

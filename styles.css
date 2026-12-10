@@ -829,7 +829,7 @@ html, body {
 .brush-chip[data-brush="休"].active { background: var(--mint); border-color: var(--mint); color: #FFF; }
 .brush-chip[data-brush="公"].active { background: var(--primary); border-color: var(--primary); color: #FFF; }
 .brush-chip[data-brush="○"].active { background: #64748B; border-color: #64748B; color: #FFF; }
-.brush-chip[data-brush=""].active { background: #334155; border-color: #334155; color: #FFF; }
+.brush-chip[data-brush=""].active { background: #DC2626; border-color: #DC2626; color: #FFF; }
 
 /* ===========================
    CARD BASE
@@ -1063,19 +1063,25 @@ html, body {
 
 /* 卡片類型配色 */
 .board-cell-btn.type-work {
-  background: #FFFFFF;
-  border: 1.5px dashed #D3E0EC;
+  background: #FFF1F2;
+  border: 1.5px solid #FCA5A5;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.14);
 }
-.board-cell-btn.type-work .board-card-body { border-left-color: transparent; }
-.board-cell-btn.type-work .board-card-title { color: #94A3B8; font-weight: 600; font-size: 11.5px; }
-.board-cell-btn.type-work .board-card-footer { background: #F1F5F9; color: #64748B; }
+.board-cell-btn.type-work:hover {
+  border-color: #DC2626;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.24);
+}
+.board-cell-btn.type-work .board-card-body { border-left-color: #DC2626; }
+.board-cell-btn.type-work .board-card-title { color: #B91C1C; font-weight: 800; font-size: 13.5px; }
+.board-cell-btn.type-work .board-card-sub { color: #991B1B; font-weight: 700; opacity: 0.9; }
+.board-cell-btn.type-work .board-card-footer { background: #DC2626; color: #FFFFFF; font-weight: 800; }
 
 .board-cell-btn.type-rot {
-  background: var(--card-rot-bg);
-  border-color: #CBD5E1;
+  background: #F8FAFC;
+  border-color: #E2E8F0;
 }
-.board-cell-btn.type-rot .board-card-body { border-left-color: var(--card-rot-bar); color: var(--card-rot-text); }
-.board-cell-btn.type-rot .board-card-footer { background: var(--card-rot-bar); }
+.board-cell-btn.type-rot .board-card-body { border-left-color: #CBD5E1; color: #64748B; }
+.board-cell-btn.type-rot .board-card-footer { background: #CBD5E1; color: #475569; }
 
 .board-cell-btn.type-comp {
   background: var(--card-comp-bg);
@@ -1266,15 +1272,20 @@ html, body {
 }
 
 .shift-btn.shift-work {
-  background: #FFFFFF;
-  border-style: dashed;
-  border-color: #CBD5E1;
+  background: #DC2626;
+  color: #FFFFFF;
+  border: 1.5px solid #B91C1C;
+  box-shadow: 0 2px 5px rgba(220, 38, 38, 0.24);
+}
+.shift-btn.shift-work:hover {
+  background: #B91C1C;
+  border-color: #991B1B;
 }
 
 .shift-btn.shift-rot {
-  background: var(--card-rot-bg);
-  color: var(--card-rot-text);
-  border-color: #CBD5E1;
+  background: #F8FAFC;
+  color: #94A3B8;
+  border-color: #E2E8F0;
 }
 
 .shift-btn.shift-annual {

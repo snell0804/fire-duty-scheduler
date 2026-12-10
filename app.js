@@ -470,7 +470,7 @@
 
   // ==================== TAB 1: 月班表（橫向看板 + 直向月表 + 快速筆刷） ====================
   function shiftCardMeta(val) {
-    if (!val) return { cls: 'type-work', title: '上班（空白）', sub: '22 小時', footer: '執勤班' };
+    if (!val) return { cls: 'type-work', title: '🔥 上班', sub: '22 小時', footer: '執勤班' };
     if (val.startsWith('補')) return { cls: 'type-comp', title: '補 補休', sub: '+12 小時', footer: '補休假' };
     if (val.startsWith('休')) return { cls: 'type-annual', title: '休 特休', sub: '+8 小時', footer: '特休假' };
     if (val.startsWith('公')) return { cls: 'type-official', title: '公 公假', sub: '+8 小時', footer: '公差／訓' };
@@ -664,7 +664,7 @@
         btn.className = `shift-btn ${shiftClass(val)}`;
         btn.setAttribute('aria-label', `${dayObj.day}日 ${m.employees[e].name} ${val || '上班'}`);
         btn.innerHTML = `
-          <span>${val || '&nbsp;'}</span>
+          <span>${val || '上班'}</span>
           ${hasOff ? `<span class="req-dot off" title="不可上班需求：${escapeHtml(dayObj.reqOff[e])}"></span>` : ''}
           ${hasOn ? '<span class="req-dot on" title="需要上班需求"></span>' : ''}
         `;
