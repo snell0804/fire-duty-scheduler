@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>火調三劍客｜打火鑑識人員排班系統</title>
+  <meta name="description" content="打火鑑識3人小組月休表與工時計算系統，支援手機登入填報排休/上班需求、自動排假、更新歷程查詢與 Google 試算表雙向連動。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23B91C1C'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='white' font-family='sans-serif'%3E%E7%81%AB%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ==================== 手機／桌機登入畫面 ==================== -->
+  <section id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-emblem">火</div>
+        <div>
+          <h1>火調三劍客排班系統</h1>
+          <p>打火鑑識人員 3 人小組月休與工時管理</p>
+        </div>
+      </div>
+
+      <div id="login-sync-pill" class="sync-pill">
+        <span class="sync-dot"></span>
+        <span id="login-sync-text">本機預載模式（可即時連動 Google 試算表）</span>
+      </div>
+
+      <label class="field-label">1. 選擇登入身分</label>
+      <div id="member-grid" class="member-grid"></div>
+
+      <label class="field-label" for="pin-input">2. 輸入 4 位數 PIN 碼</label>
+      <div class="pin-row">
+        <input id="pin-input" class="input-control pin-input tabular" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off" />
+      </div>
+      <p class="pin-hint">預設 PIN：陳韋志 1111 ｜ 陳慶沛 2222 ｜ 沈治宇 3333 ｜ 管理者 9999</p>
+
+      <div id="login-error" class="login-error hidden"></div>
+
+      <button id="btn-login" class="btn btn-primary btn-full" type="button">登入排班系統</button>
+
+      <div class="login-footer-links">
+        <button id="btn-open-sync-from-login" class="btn btn-ghost" type="button">🔗 設定 Google 試算表連動</button>
+        <a id="link-sheet-from-login" class="btn btn-ghost" href="https://docs.google.com/spreadsheets/d/1NtWCV0OgU7vwtUwoRTzRVWr6F8yej72gQeLYsmBkn0g/edit" target="_blank" rel="noopener">📄 開啟試算表</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 系統主介面 ==================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="top-bar">
+      <div class="top-bar-inner">
+        <div class="top-brand">
+          <div class="top-emblem">火</div>
+          <div>
+            <div class="top-title">火調三劍客排班表</div>
+            <div id="header-user-info" class="top-user-sub">已登入：—</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button id="btn-sync-modal" class="btn btn-outline btn-sm" type="button">
+            <span id="header-sync-dot" class="sync-dot"></span>
+            <span id="header-sync-label">試算表連動</span>
+          </button>
+          <button id="btn-logout" class="btn btn-ghost btn-sm" type="button">登出</button>
+        </div>
+      </div>
+
+      <nav class="desktop-nav" aria-label="主導覽">
+        <button class="desktop-nav-btn active" data-tab="schedule" type="button">📅 月班表與排假</button>
+        <button class="desktop-nav-btn" data-tab="requests" type="button">✏️ 填寫排休／上班需求</button>
+        <button class="desktop-nav-btn" data-tab="hours" type="button">⏱️ 工時與加班統計</button>
+        <button class="desktop-nav-btn" data-tab="history" type="button">🕘 更新歷程</button>
+      </nav>
+    </header>
+
+    <main class="main-container">
+      <!-- 月份控制列 -->
+      <div class="month-toolbar">
+        <div class="month-picker-group">
+          <label for="month-select" class="field-label" style="margin:0;">月份</label>
+          <select id="month-select" class="select-control tabular"></select>
+          <button id="btn-refresh-cloud" class="btn btn-outline btn-sm hidden" type="button" title="從 Google 試算表重新同步">🔄 同步</button>
+        </div>
+        <div class="toolbar-right">
+          <button id="btn-open-auto" class="btn btn-primary btn-sm" type="button">⚡ 自動排假</button>
+          <a class="btn btn-outline btn-sm" href="https://docs.google.com/spreadsheets/d/1NtWCV0OgU7vwtUwoRTzRVWr6F8yej72gQeLYsmBkn0g/edit" target="_blank" rel="noopener">📊 Google 試算表</a>
+        </div>
+      </div>
+
+      <!-- 規則檢核提示列 -->
+      <div id="status-banner" class="status-banner ok">
+        <div id="status-banner-text">載入中...</div>
+      </div>
+
+      <!-- ===== TAB 1: 月班表 ===== -->
+      <section id="tab-schedule" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="schedule-heading" class="card-title">116年01月 排班表</h2>
+              <p class="card-subtitle">點擊任意班別格即可手動調整；右上角橘點＝不可上班需求、藍點＝需要上班需求</p>
+            </div>
+          </div>
+
+          <div class="legend-strip">
+            <span class="legend-item"><strong>空白</strong>＝上班 (22h)</span>
+            <span class="legend-item"><span class="cal-tag" style="background:var(--shift-rot-bg);color:var(--shift-rot-fg);">○</span>輪休 (0h)</span>
+            <span class="legend-item"><span class="cal-tag" style="background:var(--shift-comp-bg);color:var(--shift-comp-fg);">補</span>補休 (+12h)</span>
+            <span class="legend-item"><span class="cal-tag" style="background:var(--shift-annual-bg);color:var(--shift-annual-fg);">休</span>特休 (+8h)</span>
+            <span class="legend-item"><span class="cal-tag" style="background:var(--shift-official-bg);color:var(--shift-official-fg);">公</span>公假 (+8h)</span>
+          </div>
+
+          <div class="table-scroll">
+            <table class="schedule-table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th id="th-emp-0">陳韋志</th>
+                  <th id="th-emp-1">陳慶沛</th>
+                  <th id="th-emp-2">沈治宇</th>
+                  <th>上班</th>
+                  <th>備註</th>
+                </tr>
+              </thead>
+              <tbody id="schedule-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== TAB 2: 填寫需求（不可上班／需要上班） ===== -->
+      <section id="tab-requests" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">填寫當月排班需求</h2>
+              <p class="card-subtitle">點選下方類別後直接點擊日期即可標記；日曆同步顯示其他組員已填日期避免撞期</p>
+            </div>
+            <div>
+              <select id="req-emp-select" class="select-control"></select>
+            </div>
+          </div>
+
+          <div class="req-panel">
+            <div class="req-mode-bar" id="req-mode-bar">
+              <button class="mode-chip active" data-mode="off-休" type="button">不可上班：休(特休)</button>
+              <button class="mode-chip" data-mode="off-補" type="button">不可上班：補(補休)</button>
+              <button class="mode-chip" data-mode="off-公" type="button">不可上班：公(公假)</button>
+              <button class="mode-chip" data-mode="off-○" type="button">不可上班：○(輪休)</button>
+              <button class="mode-chip" data-mode="on" type="button">✅ 需要上班</button>
+              <button class="mode-chip" data-mode="clear" type="button">清除標記</button>
+            </div>
+
+            <div id="request-calendar" class="calendar-grid"></div>
+
+            <div id="req-summary-box" class="preview-box"></div>
+
+            <label class="field-label" for="req-reason-input">事由備註（將一併記錄至提出需求歷史）</label>
+            <input id="req-reason-input" class="input-control" type="text" placeholder="例如：家中有事、火調訓、常訓、返鄉..." style="margin-bottom:14px;" />
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="btn-save-requests" class="btn btn-primary" style="flex:1;" type="button">💾 提交需求並寫入歷程</button>
+              <button id="btn-auto-after-req" class="btn btn-dark" type="button">⚡ 依需求自動排假</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== TAB 3: 工時與加班統計 ===== -->
+      <section id="tab-hours" class="tab-panel hidden">
+        <div class="admin-hours-bar">
+          <div>
+            <div style="font-weight:800;font-size:15px;">每月政府公告行政上班時數</div>
+            <div style="font-size:12px;color:var(--text-secondary);">公式：多餘時數 ＝ (上班×22 ＋ 補×12 ＋ 休×8 ＋ 公×8) － 行政上班時數</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input id="admin-hours-input" class="inline-num-input tabular" type="number" min="80" max="240" step="8" />
+            <span style="font-size:13px;font-weight:700;">小時</span>
+            <button id="btn-save-admin-hours" class="btn btn-dark btn-sm" type="button">更新設定</button>
+          </div>
+        </div>
+
+        <div id="hours-grid" class="hours-grid"></div>
+      </section>
+
+      <!-- ===== TAB 4: 更新歷程（編輯歷史 ＋ 提出需求歷史） ===== -->
+      <section id="tab-history" class="tab-panel hidden">
+        <div class="subtab-bar">
+          <button id="subtab-edit" class="subtab-btn active" type="button">📝 編輯更新歷程</button>
+          <button id="subtab-request" class="subtab-btn" type="button">📋 提出需求歷史</button>
+        </div>
+
+        <div class="filter-row">
+          <select id="history-emp-filter" class="select-control">
+            <option value="">全部人員</option>
+            <option value="陳韋志">陳韋志</option>
+            <option value="陳慶沛">陳慶沛</option>
+            <option value="沈治宇">沈治宇</option>
+            <option value="排班管理者">排班管理者</option>
+          </select>
+          <select id="history-month-filter" class="select-control">
+            <option value="">全部月份</option>
+          </select>
+          <input id="history-search" class="input-control" style="flex:1;min-width:160px;height:38px;font-size:14px;" type="search" placeholder="搜尋日期、動作或備註..." />
+        </div>
+
+        <div id="history-list" class="timeline-list"></div>
+      </section>
+    </main>
+
+    <!-- 手機底部導覽列 -->
+    <nav class="bottom-nav" aria-label="手機導覽">
+      <button class="bottom-nav-btn active" data-tab="schedule" type="button">
+        <span class="nav-icon">📅</span>
+        <span>月班表</span>
+      </button>
+      <button class="bottom-nav-btn" data-tab="requests" type="button">
+        <span class="nav-icon">✏️</span>
+        <span>填需求</span>
+      </button>
+      <button class="bottom-nav-btn" data-tab="hours" type="button">
+        <span class="nav-icon">⏱️</span>
+        <span>工時統計</span>
+      </button>
+      <button class="bottom-nav-btn" data-tab="history" type="button">
+        <span class="nav-icon">🕘</span>
+        <span>更新歷程</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL 1: 單格編輯 ==================== -->
+  <div id="modal-cell" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="cell-modal-title">修改班別</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="modal-cell" type="button">✕</button>
+      </div>
+
+      <div id="cell-req-info" class="preview-box hidden" style="margin-top:0;"></div>
+
+      <label class="field-label">選擇班別</label>
+      <div class="shift-picker-grid" id="cell-shift-grid">
+        <button class="shift-opt" data-val="" type="button"><span class="sym">空白</span><span class="lbl">上班 22h</span></button>
+        <button class="shift-opt" data-val="○" type="button"><span class="sym">○</span><span class="lbl">輪休 0h</span></button>
+        <button class="shift-opt" data-val="休" type="button"><span class="sym">休</span><span class="lbl">特休 +8h</span></button>
+        <button class="shift-opt" data-val="補" type="button"><span class="sym">補</span><span class="lbl">補休 +12h</span></button>
+        <button class="shift-opt" data-val="公" type="button"><span class="sym">公</span><span class="lbl">公假 +8h</span></button>
+      </div>
+
+      <div id="cell-warning" class="login-error hidden"></div>
+
+      <label class="field-label" for="cell-note-input">當日備註（選填）</label>
+      <input id="cell-note-input" class="input-control" type="text" placeholder="例如：火調訓、常訓、元旦..." style="margin-bottom:12px;" />
+
+      <label class="field-label" for="cell-reason-input">異動說明（記錄至編輯歷史）</label>
+      <input id="cell-reason-input" class="input-control" type="text" placeholder="例如：與同仁調班" style="margin-bottom:16px;" />
+
+      <button id="btn-save-cell" class="btn btn-primary btn-full" type="button">確認修改並記錄歷程</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: 自動排假 ==================== -->
+  <div id="modal-auto" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>⚡ 自動排假設定與預覽</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="modal-auto" type="button">✕</button>
+      </div>
+
+      <p style="font-size:13px;color:var(--text-secondary);margin-top:0;">
+        自動滿足全體「不可上班／需要上班」需求，並嚴格遵守：<strong>每日 ≥ 1 人上班</strong>、<strong>連上最多 2 天</strong>、<strong>連休最少 2 天</strong>、<strong>2休2上平衡輪值</strong>。
+      </p>
+
+      <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer;margin-bottom:6px;">
+        <input id="auto-basic-toggle" type="checkbox" checked />
+        自動於多餘人力日補齊基本排假配額
+      </label>
+
+      <div id="auto-quota-wrap" class="quota-grid">
+        <div class="quota-box">
+          <label for="quota-annual">特休（休）</label>
+          <input id="quota-annual" class="inline-num-input tabular" type="number" min="0" max="5" value="1" />
+        </div>
+        <div class="quota-box">
+          <label for="quota-comp">補休（補）</label>
+          <input id="quota-comp" class="inline-num-input tabular" type="number" min="0" max="5" value="1" />
+        </div>
+        <div class="quota-box">
+          <label for="quota-extra-off">額外輪休（○）</label>
+          <input id="quota-extra-off" class="inline-num-input tabular" type="number" min="0" max="5" value="1" />
+        </div>
+      </div>
+
+      <button id="btn-run-preview" class="btn btn-outline btn-full" type="button">🔍 試算並預覽結果</button>
+
+      <div id="auto-preview-result" class="preview-box hidden"></div>
+
+      <button id="btn-apply-auto" class="btn btn-primary btn-full hidden" type="button">✅ 確認套用至本月班表（並同步歷程）</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: Google 試算表連動 ==================== -->
+  <div id="modal-sync" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>🔗 Google 試算表雙向連動</h3>
+        <button class="btn btn-ghost btn-sm" data-close-modal="modal-sync" type="button">✕</button>
+      </div>
+
+      <div class="preview-box" style="margin-top:0;">
+        <div style="font-weight:800;margin-bottom:4px;">對應的 Google 線上試算表</div>
+        <a href="https://docs.google.com/spreadsheets/d/1NtWCV0OgU7vwtUwoRTzRVWr6F8yej72gQeLYsmBkn0g/edit" target="_blank" rel="noopener" style="color:var(--primary);font-weight:700;word-break:break-all;">
+          火調三劍客＿打火鑑識人員排班表 ↗
+        </a>
+      </div>
+
+      <label class="field-label" for="api-url-input">Apps Script 網頁應用程式網址（Web App URL）</label>
+      <input id="api-url-input" class="input-control" type="url" placeholder="https://script.google.com/macros/s/.../exec" style="margin-bottom:10px;font-size:13px;" />
+
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+        <button id="btn-save-api-url" class="btn btn-primary btn-sm" style="flex:1;" type="button">儲存並測試連線</button>
+        <button id="btn-copy-share-link" class="btn btn-outline btn-sm" type="button">📋 複製組員免設定連結</button>
+        <button id="btn-clear-api-url" class="btn btn-ghost btn-sm" type="button">切回本機模式</button>
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+          <strong style="font-size:13px;">60 秒完成試算表連動步驟</strong>
+          <button id="btn-copy-gas-code" class="btn btn-dark btn-sm" type="button">📋 複製 Code.gs</button>
+        </div>
+        <ol class="code-steps">
+          <li>開啟上方 Google 試算表 → 上方選單「擴充功能」→「Apps Script」。</li>
+          <li>按右側「複製 Code.gs」，全選覆蓋貼上後按下儲存。</li>
+          <li>點右上角「部署」→「新增部署作業」→ 類型選「網頁應用程式」→ 執行身分「我」→ 誰可存取「所有人」→ 部署並複製 <code>/exec</code> 網址貼到上方即可！</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="scheduler.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
