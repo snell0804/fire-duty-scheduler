@@ -9,6 +9,9 @@
   const STORAGE_KEY = 'fire_duty_scheduler_v1_state';
   const API_URL_KEY = 'fire_duty_scheduler_api_url';
   const USER_KEY = 'fire_duty_scheduler_user';
+  const VIEW_MODE_KEY = 'fire_duty_scheduler_view_mode';
+  const COMPACT_KEY = 'fire_duty_scheduler_compact';
+  const SIDEBAR_KEY = 'fire_duty_scheduler_sidebar_collapsed';
 
   const AVAILABLE_MONTHS = [
     '11512', '11601', '11602', '11603', '11604', '11605',
@@ -23,10 +26,23 @@
   let historySubtab = 'edit';
   let selectedLoginEmpId = 'EMP1';
 
-  // 班表檢視模式：桌機預設 'board-week'（IMG_1334 風格），手機預設 'vertical'（單手直滑最清晰）
-  let scheduleViewMode = window.innerWidth >= 900 ? 'board-week' : 'vertical';
-  let boardWeekOffset = 0; // 0 = Day 1..7, 1 = Day 8..14 ...
+  // 班表檢視模式：桌機預設 'board-month'（全寬看更多天數），中型螢幕 'board-biweek'，手機預設 'vertical'
+  function getInitialViewMode() {
+    try {
+      const saved = localStorage.getItem(VIEW_MODE_KEY);
+      if (['board-week', 'board-biweek', 'board-month', 'vertical'].includes(saved)) return saved;
+    } catch (e) {}
+    if (window.innerWidth >= 1200) return 'board-month';
+    if (window.innerWidth >= 900) return 'board-biweek';
+    return 'vertical';
+  }
+
+  let scheduleViewMode = getInitialViewMode();
+  let boardWeekOffset = 0; // 週看板: 0..4; 雙週看板: 0 (1~15日) | 1 (16~月底)
+  let boardCompact = localStorage.getItem(COMPACT_KEY) === '1';
+  let sidebarCollapsed = localStorage.getItem(SIDEBAR_KEY) === '1';
   let activeBrush = 'modal'; // 'modal' | '' | '○' | '補' | '休' | '公'
+  let exportScope = 'all'; // 'all' | '0' | '1' | '2'
 
   let store = loadLocalStore();
 
@@ -397,6 +413,25 @@
     }
   }
 
+  function syncLayoutControls() {
+    const ws = document.getElementById('schedule-workspace');
+    if (ws) ws.classList.toggle('sidebar-collapsed', sidebarCollapsed);
+
+    const sideBtn = document.getElementById('btn-toggle-sidebar');
+    if (sideBtn) {
+      sideBtn.classList.toggle('is-active', sidebarCollapsed);
+      sideBtn.textContent = sidebarCollapsed ? '◫ 展開側欄' : '◫ 收合側欄';
+    }
+
+    const compactBtn = document.getElementById('btn-toggle-compact');
+    if (compactBtn) {
+      const showCompact = scheduleViewMode === 'board-month' || scheduleViewMode === 'board-biweek';
+      compactBtn.classList.toggle('hidden', !showCompact);
+      compactBtn.classList.toggle('is-active', boardCompact);
+      compactBtn.textContent = boardCompact ? '⇔ 標準卡片' : '⇔ 精簡多天';
+    }
+  }
+
   function syncViewModeButtons() {
     document.querySelectorAll('#view-mode-group .seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === scheduleViewMode);
@@ -404,7 +439,9 @@
     const isBoard = scheduleViewMode.startsWith('board');
     document.getElementById('board-view-card').classList.toggle('hidden', !isBoard);
     document.getElementById('vertical-view-card').classList.toggle('hidden', isBoard);
-    document.getElementById('week-nav-bar').classList.toggle('hidden', scheduleViewMode !== 'board-week');
+    document.getElementById('week-nav-bar').classList.toggle('hidden', scheduleViewMode !== 'board-week' && scheduleViewMode !== 'board-biweek');
+    document.getElementById('month-scroll-bar').classList.toggle('hidden', scheduleViewMode !== 'board-month');
+    syncLayoutControls();
   }
 
   function syncBrushButtons() {
@@ -469,12 +506,30 @@
   }
 
   // ==================== TAB 1: 月班表（橫向看板 + 直向月表 + 快速筆刷） ====================
-  function shiftCardMeta(val) {
-    if (!val) return { cls: 'type-work', title: '🔥 上班', sub: '22 小時', footer: '執勤班' };
-    if (val.startsWith('補')) return { cls: 'type-comp', title: '補 補休', sub: '+12 小時', footer: '補休假' };
-    if (val.startsWith('休')) return { cls: 'type-annual', title: '休 特休', sub: '+8 小時', footer: '特休假' };
-    if (val.startsWith('公')) return { cls: 'type-official', title: '公 公假', sub: '+8 小時', footer: '公差／訓' };
-    return { cls: 'type-rot', title: '○ 輪休', sub: '0 小時', footer: '基本輪休' };
+  function shiftCardMeta(val, isCompact) {
+    if (!val) {
+      return isCompact
+        ? { cls: 'type-work', title: '上班', sub: '22h', footer: '執勤' }
+        : { cls: 'type-work', title: '🔥 上班', sub: '22 小時', footer: '執勤班' };
+    }
+    if (val.startsWith('補')) {
+      return isCompact
+        ? { cls: 'type-comp', title: '補休', sub: '+12h', footer: '補休' }
+        : { cls: 'type-comp', title: '補 補休', sub: '+12 小時', footer: '補休假' };
+    }
+    if (val.startsWith('休')) {
+      return isCompact
+        ? { cls: 'type-annual', title: '特休', sub: '+8h', footer: '特休' }
+        : { cls: 'type-annual', title: '休 特休', sub: '+8 小時', footer: '特休假' };
+    }
+    if (val.startsWith('公')) {
+      return isCompact
+        ? { cls: 'type-official', title: '公假', sub: '+8h', footer: '公差' }
+        : { cls: 'type-official', title: '公 公假', sub: '+8 小時', footer: '公差／訓' };
+    }
+    return isCompact
+      ? { cls: 'type-rot', title: '輪休', sub: '0h', footer: '輪休' }
+      : { cls: 'type-rot', title: '○ 輪休', sub: '0 小時', footer: '基本輪休' };
   }
 
   function shiftClass(val) {
@@ -494,28 +549,49 @@
     }
   }
 
-  // 橫向雙層卡片看板（IMG_1334 + IMG_1336 精髓）
+  // 橫向雙層卡片看板（支援 週 / 雙週(上下半月) / 全月 + 精簡多天模式）
   function renderBoardSchedule() {
     const m = getMonthData(currentYm);
     const val = FS.validateSchedule(m);
     const isWeek = scheduleViewMode === 'board-week';
-    const maxWeekIdx = Math.ceil(m.daysInMonth / 7) - 1;
-    if (boardWeekOffset > maxWeekIdx) boardWeekOffset = maxWeekIdx;
-    if (boardWeekOffset < 0) boardWeekOffset = 0;
+    const isBiweek = scheduleViewMode === 'board-biweek';
+    const isMonth = scheduleViewMode === 'board-month';
+    const useCompact = boardCompact && (isMonth || isBiweek);
 
-    const startDay = isWeek ? boardWeekOffset * 7 : 0;
-    const endDay = isWeek ? Math.min(m.daysInMonth, startDay + 7) : m.daysInMonth;
-    const sliceDays = m.days.slice(startDay, endDay);
+    let startDay = 0;
+    let endDay = m.daysInMonth;
 
     if (isWeek) {
+      const maxWeekIdx = Math.ceil(m.daysInMonth / 7) - 1;
+      if (boardWeekOffset > maxWeekIdx) boardWeekOffset = maxWeekIdx;
+      if (boardWeekOffset < 0) boardWeekOffset = 0;
+      startDay = boardWeekOffset * 7;
+      endDay = Math.min(m.daysInMonth, startDay + 7);
       document.getElementById('week-range-label').textContent =
         `${m.year}-${String(m.month).padStart(2, '0')}-${String(startDay + 1).padStart(2, '0')} ~ ${String(endDay).padStart(2, '0')}（第 ${boardWeekOffset + 1} 週）`;
+      document.getElementById('btn-prev-week').textContent = '◀ 上一週';
+      document.getElementById('btn-next-week').textContent = '下一週 ▶';
       document.getElementById('btn-prev-week').disabled = boardWeekOffset === 0;
       document.getElementById('btn-next-week').disabled = boardWeekOffset >= maxWeekIdx;
+    } else if (isBiweek) {
+      if (boardWeekOffset > 1) boardWeekOffset = 1;
+      if (boardWeekOffset < 0) boardWeekOffset = 0;
+      startDay = boardWeekOffset === 0 ? 0 : 15;
+      endDay = boardWeekOffset === 0 ? Math.min(15, m.daysInMonth) : m.daysInMonth;
+      document.getElementById('week-range-label').textContent =
+        `${m.year}-${String(m.month).padStart(2, '0')}-${String(startDay + 1).padStart(2, '0')} ~ ${String(endDay).padStart(2, '0')}（${boardWeekOffset === 0 ? '上半月 15天' : `下半月 ${endDay - startDay}天`}）`;
+      document.getElementById('btn-prev-week').textContent = '◀ 上半月';
+      document.getElementById('btn-next-week').textContent = '下半月 ▶';
+      document.getElementById('btn-prev-week').disabled = boardWeekOffset === 0;
+      document.getElementById('btn-next-week').disabled = boardWeekOffset >= 1;
     }
 
+    const sliceDays = m.days.slice(startDay, endDay);
+
     const table = document.getElementById('board-table');
-    table.classList.toggle('month-span', !isWeek);
+    table.classList.toggle('biweek-span', isBiweek);
+    table.classList.toggle('month-span', isMonth);
+    table.classList.toggle('compact-mode', useCompact);
 
     // 表頭：左側員工資訊欄 + 右側日期欄
     const thead = document.getElementById('board-thead');
@@ -523,16 +599,15 @@
     const trHead = document.createElement('tr');
     const thLeft = document.createElement('th');
     thLeft.className = 'sticky-col';
-    thLeft.innerHTML = '組員與稽核摘要';
+    thLeft.innerHTML = useCompact ? '組員摘要' : '組員與稽核摘要';
     trHead.appendChild(thLeft);
 
     sliceDays.forEach((d) => {
       const th = document.createElement('th');
       if (d.isWeekend) th.className = 'is-wknd';
-      th.innerHTML = `
-        <div>星期${d.weekday}</div>
-        <div class="tabular" style="font-size:11.5px;margin-top:1px;">${String(m.month).padStart(2, '0')}/${String(d.day).padStart(2, '0')}</div>
-      `;
+      th.innerHTML = useCompact
+        ? `<div>週${d.weekday}</div><div class="tabular" style="font-size:11px;margin-top:1px;">${m.month}/${d.day}</div>`
+        : `<div>星期${d.weekday}</div><div class="tabular" style="font-size:11.5px;margin-top:1px;">${String(m.month).padStart(2, '0')}/${String(d.day).padStart(2, '0')}</div>`;
       trHead.appendChild(th);
     });
     thead.appendChild(trHead);
@@ -562,11 +637,11 @@
             </div>
             <div>
               <span class="audit-pill ${isPass ? 'pass' : 'fail'}" title="${empWarnings.map((w) => w.message).join('\n')}">
-                ${isPass ? '✓ 稽核通過' : '✕ 稽核提醒'}
+                ${isPass ? (useCompact ? '✓ 通過' : '✓ 稽核通過') : (useCompact ? '✕ 提醒' : '✕ 稽核提醒')}
               </span>
             </div>
             <div>
-              <span class="audit-pill soft tabular">加班上限 ${emp.maxOvertime}h</span>
+              <span class="audit-pill soft tabular">${useCompact ? `加班${emp.maxOvertime}h` : `加班上限 ${emp.maxOvertime}h`}</span>
             </div>
           </div>
           <div class="emp-mini-stats tabular">
@@ -583,7 +658,7 @@
         const dIdx = dayObj.day - 1;
         const td = document.createElement('td');
         const shiftVal = (dayObj.shifts[eIdx] || '').trim();
-        const meta = shiftCardMeta(shiftVal);
+        const meta = shiftCardMeta(shiftVal, useCompact);
         const workCount = dayObj.shifts.filter((s) => !(s || '').trim()).length;
         const hasOff = !!(dayObj.reqOff[eIdx] || '').trim();
         const hasOn = !!(dayObj.reqOn[eIdx] || '').trim();
@@ -592,8 +667,9 @@
         btn.type = 'button';
         btn.className = `board-cell-btn ${meta.cls}${workCount === 0 ? ' is-zero-day' : ''}`;
         btn.setAttribute('aria-label', `${dayObj.day}日 ${emp.name} ${shiftVal || '上班'}`);
+        if (dayObj.note) btn.title = `${m.month}/${dayObj.day}(${dayObj.weekday}) ${emp.name}：${meta.title}｜備註：${dayObj.note}`;
 
-        const footerText = dayObj.note ? `${meta.footer} · ${dayObj.note}` : meta.footer;
+        const footerText = dayObj.note ? (useCompact ? dayObj.note : `${meta.footer} · ${dayObj.note}`) : meta.footer;
         btn.innerHTML = `
           <div class="board-card-body">
             <div class="board-card-title">${meta.title}</div>
@@ -618,14 +694,14 @@
     tdStLeft.className = 'sticky-col';
     tdStLeft.style.textAlign = 'left';
     tdStLeft.style.paddingLeft = '12px';
-    tdStLeft.textContent = '每日上班人數（須 ≥ 1）';
+    tdStLeft.textContent = useCompact ? '上班人數(≥1)' : '每日上班人數（須 ≥ 1）';
     trStaff.appendChild(tdStLeft);
 
     sliceDays.forEach((d) => {
       const cnt = d.shifts.filter((s) => !(s || '').trim()).length;
       const td = document.createElement('td');
       const cls = cnt === 0 ? 'zero' : (cnt >= 2 ? 'ok-spare' : '');
-      td.innerHTML = `<span class="staff-badge tabular ${cls}">${cnt} 人</span>`;
+      td.innerHTML = `<span class="staff-badge tabular ${cls}">${useCompact ? cnt : `${cnt} 人`}</span>`;
       trStaff.appendChild(td);
     });
     tbody.appendChild(trStaff);
@@ -1477,6 +1553,863 @@
     }
   }
 
+  // ==================== 當月份值班、休假行事曆匯出引擎 ====================
+  function triggerFileDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 200);
+  }
+
+  function getScopedSummaries(expData, scope) {
+    if (scope === 'all') return expData.employeeSummaries;
+    const idx = Number(scope);
+    return expData.employeeSummaries.filter((s) => s.empIndex === idx);
+  }
+
+  function getExportScopeLabel(expData, scope) {
+    if (scope === 'all') return '全組 3 人總表';
+    const found = expData.employeeSummaries[Number(scope)];
+    return found ? `${found.employee.name} 個人版` : '全組 3 人總表';
+  }
+
+  function buildExportSheetHtml(expData, scope) {
+    const scopedSummaries = getScopedSummaries(expData, scope);
+    const scopeLabel = getExportScopeLabel(expData, scope);
+    const val = expData.validation;
+    const auditText = val.errors.length > 0
+      ? `⚠️ 排班異常 ${val.errors.length} 項`
+      : (val.warnings.length > 0 ? `每日皆 ≥1 人上班（提醒 ${val.warnings.length} 項）` : '✓ 全月排班稽核通過（每日 ≥1 人上班）');
+
+    const calHeaderCells = FS.WEEKDAYS.map((w, idx) => {
+      const cls = (idx === 0 || idx === 6) ? ' class="is-wknd"' : '';
+      return `<th${cls}>週${w}</th>`;
+    }).join('');
+
+    const calBodyRows = expData.calendarWeeks.map((week) => {
+      const tds = week.map((cell) => {
+        if (!cell) return '<td class="is-empty"></td>';
+        const tdClasses = [];
+        if (cell.isWeekend) tdClasses.push('is-wknd');
+        if (cell.staffCount === 0) tdClasses.push('is-zero');
+
+        const entries = scope === 'all'
+          ? cell.entries
+          : cell.entries.filter((e) => e.empIndex === Number(scope));
+
+        const entriesHtml = entries.map((e) => {
+          const rightTag = e.kind === 'work'
+            ? '上班 22h'
+            : (e.kind === 'rot' ? '輪休' : `${e.label} ${e.hoursText}`);
+          return `<div class="exp-entry ${e.kind}"><span>${escapeHtml(e.name)}</span><span class="tabular">${rightTag}</span></div>`;
+        }).join('');
+
+        return `
+          <td${tdClasses.length ? ` class="${tdClasses.join(' ')}"` : ''}>
+            <div class="exp-day-head">
+              <span class="exp-day-num tabular">${cell.day}</span>
+              ${cell.note ? `<span class="exp-day-note" title="${escapeHtml(cell.note)}">${escapeHtml(cell.note)}</span>` : ''}
+              ${scope === 'all' ? `<span class="exp-day-staff tabular${cell.staffCount === 0 ? ' zero' : ''}">${cell.staffCount}人上</span>` : ''}
+            </div>
+            <div class="exp-entry-list">${entriesHtml}</div>
+          </td>
+        `;
+      }).join('');
+      return `<tr>${tds}</tr>`;
+    }).join('');
+
+    const statsRowsHtml = scopedSummaries.map((item) => {
+      const s = item.stats;
+      const exSign = s.excessHours >= 0 ? '+' : '';
+      const otSign = s.afterOvertime >= 0 ? '+' : '';
+      const remSign = s.remainingAfter12 >= 0 ? '+' : '';
+      const isDanger = s.remainingAfter12 < -12;
+      return `
+        <tr>
+          <td class="emp-col">${escapeHtml(item.employee.name)} <span style="font-size:10.5px;color:#64748B;font-weight:600;">${escapeHtml(item.employee.title)}</span></td>
+          <td class="hl-work tabular">${s.work}天 / ${s.workH}h</td>
+          <td class="tabular">${s.rot}天</td>
+          <td class="hl-comp tabular">${s.comp}天 / +${s.compH}h</td>
+          <td class="tabular">${s.annual}天 / +${s.annualH}h</td>
+          <td class="tabular">${s.official}天 / +${s.officialH}h</td>
+          <td class="tabular">${s.totalHours}h</td>
+          <td class="tabular">${s.adminHours}h</td>
+          <td class="hl-excess tabular">${exSign}${s.excessHours}h</td>
+          <td class="tabular">${s.maxOvertime}h</td>
+          <td class="tabular">${otSign}${s.afterOvertime}h</td>
+          <td class="hl-rem tabular${isDanger ? ' danger' : ''}">${remSign}${s.remainingAfter12}h</td>
+        </tr>
+      `;
+    }).join('');
+
+    const empDetailCardsHtml = scopedSummaries.map((item) => {
+      const s = item.stats;
+      const workList = item.workDays.map((d) => d.shortLabel).join('、');
+      const compList = item.compDays.map((d) => d.shortLabel).join('、');
+      const otherParts = [];
+      if (item.annualDays.length) otherParts.push(`特休(${item.annualDays.length}天)：${item.annualDays.map((d) => d.shortLabel).join('、')}`);
+      if (item.officialDays.length) otherParts.push(`公假(${item.officialDays.length}天)：${item.officialDays.map((d) => d.shortLabel).join('、')}`);
+
+      return `
+        <div class="exp-emp-card">
+          <div class="exp-emp-card-head">
+            <span class="exp-emp-card-name">${escapeHtml(item.employee.name)}（${escapeHtml(item.employee.title)}）</span>
+            <span class="exp-emp-card-summary tabular">總 ${s.totalHours}h ｜ 多餘 ${s.excessHours >= 0 ? '+' : ''}${s.excessHours}h ｜ 餘 ${s.remainingAfter12 >= 0 ? '+' : ''}${s.remainingAfter12}h</span>
+          </div>
+          <div class="exp-date-row">
+            <span class="exp-date-tag work tabular">🔥 上班日 (${item.workDays.length}天)</span>
+            <span class="${workList ? 'exp-date-list' : 'exp-date-empty'} tabular">${workList || '本月無上班日'}</span>
+          </div>
+          <div class="exp-date-row">
+            <span class="exp-date-tag comp tabular">🟡 補休日 (${item.compDays.length}天)</span>
+            <span class="${compList ? 'exp-date-list' : 'exp-date-empty'} tabular">${compList || '本月無補休'}</span>
+          </div>
+          ${otherParts.length ? `
+            <div class="exp-date-row">
+              <span class="exp-date-tag other tabular">休假備註</span>
+              <span class="exp-date-list tabular">${escapeHtml(otherParts.join(' ｜ '))}</span>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="exp-sheet-header">
+        <div>
+          <h2 class="exp-sheet-title">🚒 火調三劍客｜${escapeHtml(expData.ymLabel)} 值班與休假行事曆</h2>
+          <div class="exp-sheet-meta tabular">
+            範圍：${escapeHtml(scopeLabel)} ｜ 政府公告行政上班時數：${expData.adminHours} 小時 ｜ ${escapeHtml(auditText)} ｜ 產出時間：${nowStr().slice(0, 16)}
+          </div>
+        </div>
+        <div class="exp-legend">
+          <span class="exp-legend-pill work">🔥 上班 22h</span>
+          <span class="exp-legend-pill comp">補 補休 +12h</span>
+          <span class="exp-legend-pill annual">休 特休 +8h</span>
+          <span class="exp-legend-pill official">公 公假 +8h</span>
+          <span class="exp-legend-pill rot">○ 輪休 0h</span>
+        </div>
+      </div>
+
+      <table class="exp-cal-table">
+        <thead><tr>${calHeaderCells}</tr></thead>
+        <tbody>${calBodyRows}</tbody>
+      </table>
+
+      <h3 class="exp-section-title">當月份每人時數統計、上班日與補休日明細</h3>
+      <table class="exp-stats-table">
+        <thead>
+          <tr>
+            <th>組員</th>
+            <th>上班 (22h)</th>
+            <th>輪休 (0h)</th>
+            <th>補休 (+12h)</th>
+            <th>特休 (+8h)</th>
+            <th>公假 (+8h)</th>
+            <th>總計時數</th>
+            <th>行政時數</th>
+            <th>多餘時數</th>
+            <th>加班上限</th>
+            <th>扣加班結餘</th>
+            <th>剩餘(已扣12)</th>
+          </tr>
+        </thead>
+        <tbody>${statsRowsHtml}</tbody>
+      </table>
+
+      <div class="exp-emp-detail-grid" style="${scopedSummaries.length === 1 ? 'grid-template-columns:1fr;' : ''}">
+        ${empDetailCardsHtml}
+      </div>
+    `;
+  }
+
+  function renderExportModalPreview() {
+    const m = getMonthData(currentYm);
+    const expData = FS.buildMonthlyExportData(m);
+    document.getElementById('export-modal-title').textContent = `📅 匯出 ${expData.ymLabel} 值班與休假行事曆`;
+
+    // 同步範圍按鈕顯示目前員工姓名
+    document.querySelectorAll('#export-scope-group .seg-btn').forEach((btn) => {
+      const sc = btn.dataset.scope;
+      if (sc !== 'all' && m.employees[Number(sc)]) {
+        btn.textContent = m.employees[Number(sc)].name;
+      }
+      btn.classList.toggle('active', sc === exportScope);
+    });
+
+    document.getElementById('export-preview-sheet').innerHTML = buildExportSheetHtml(expData, exportScope);
+  }
+
+  function openExportModal() {
+    renderExportModalPreview();
+    openModal('modal-export');
+  }
+
+  function getExportFileSuffix(expData, scope) {
+    if (scope === 'all') return '';
+    const emp = expData.employeeSummaries[Number(scope)];
+    return emp ? `_${emp.employee.name}` : '';
+  }
+
+  // Canvas 輔助：繪製圓角矩形與中文自動換行
+  function drawRoundRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const str = String(text || '');
+    if (!str) return [''];
+    const lines = [];
+    let current = '';
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (ch === '\n') {
+        lines.push(current);
+        current = '';
+        continue;
+      }
+      const next = current + ch;
+      if (ctx.measureText(next).width > maxWidth && current) {
+        lines.push(current);
+        current = ch;
+      } else {
+        current = next;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  // 匯出 1：高解析度 PNG 行事曆圖檔（純原生 Canvas 繪製，零外部套件相依）
+  function exportCalendarPng() {
+    const m = getMonthData(currentYm);
+    const expData = FS.buildMonthlyExportData(m);
+    const scopedSummaries = getScopedSummaries(expData, exportScope);
+    const scopeLabel = getExportScopeLabel(expData, exportScope);
+    const fontFamily = '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+
+    const W = 1600;
+    const PAD = 34;
+    const innerW = W - PAD * 2;
+    const colW = innerW / 7;
+    const weeksCount = expData.calendarWeeks.length;
+    const headerH = 88;
+    const calDowH = 38;
+    const cellH = exportScope === 'all' ? 116 : 92;
+    const calTotalH = calDowH + weeksCount * cellH;
+    const statsTitleH = 36;
+    const statsTableH = 34 + scopedSummaries.length * 36;
+
+    // 預先量測每人上班日／補休日折行高度
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    mCtx.font = `600 14px ${fontFamily}`;
+
+    const detailCols = scopedSummaries.length === 1 ? 1 : 3;
+    const detailGap = 14;
+    const cardW = (innerW - detailGap * (detailCols - 1)) / detailCols;
+    const cardTextMaxW = cardW - 36;
+
+    const preparedCards = scopedSummaries.map((item) => {
+      const workStr = item.workDays.length ? item.workDays.map((d) => d.shortLabel).join('、') : '本月無上班日';
+      const compStr = item.compDays.length ? item.compDays.map((d) => d.shortLabel).join('、') : '本月無補休';
+      const otherParts = [];
+      if (item.annualDays.length) otherParts.push(`特休(${item.annualDays.length}天)：${item.annualDays.map((d) => d.shortLabel).join('、')}`);
+      if (item.officialDays.length) otherParts.push(`公假(${item.officialDays.length}天)：${item.officialDays.map((d) => d.shortLabel).join('、')}`);
+      const otherStr = otherParts.join(' ｜ ');
+
+      const workLines = wrapCanvasText(mCtx, workStr, cardTextMaxW);
+      const compLines = wrapCanvasText(mCtx, compStr, cardTextMaxW);
+      const otherLines = otherStr ? wrapCanvasText(mCtx, otherStr, cardTextMaxW) : [];
+
+      const h = 48 + (24 + workLines.length * 21) + (28 + compLines.length * 21) + (otherLines.length ? (28 + otherLines.length * 21) : 0) + 22;
+      return { item, workLines, compLines, otherLines, height: h };
+    });
+
+    const maxCardH = Math.max(...preparedCards.map((c) => c.height), 150);
+    const totalH = PAD + headerH + calTotalH + 24 + statsTitleH + statsTableH + 18 + maxCardH + 40;
+
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = W * scale;
+    canvas.height = totalH * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+
+    // 整體白底
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, totalH);
+
+    // 標題列
+    let y = PAD;
+    ctx.fillStyle = '#0F172A';
+    ctx.font = `800 26px ${fontFamily}`;
+    ctx.textBaseline = 'top';
+    ctx.fillText(`火調三劍客｜${expData.ymLabel} 值班與休假行事曆`, PAD, y);
+
+    const val = expData.validation;
+    const auditTxt = val.errors.length > 0
+      ? `排班異常 ${val.errors.length} 項`
+      : (val.warnings.length > 0 ? `每日 ≥1 人上班（提醒 ${val.warnings.length} 項）` : '全月稽核通過（每日 ≥1 人上班）');
+    ctx.fillStyle = '#52657A';
+    ctx.font = `600 14px ${fontFamily}`;
+    ctx.fillText(`範圍：${scopeLabel} ｜ 行政上班時數：${expData.adminHours} 小時 ｜ ${auditTxt} ｜ 匯出時間：${nowStr().slice(0, 16)}`, PAD, y + 36);
+
+    // 右上圖例
+    const legends = [
+      { txt: '上班 22h', bg: '#FEE2E2', bd: '#FCA5A5', fg: '#B91C1C' },
+      { txt: '補休 +12h', bg: '#FEF3C7', bd: '#FCD34D', fg: '#92400E' },
+      { txt: '特休 +8h', bg: '#CCFBF1', bd: '#5EEAD4', fg: '#0F766E' },
+      { txt: '公假 +8h', bg: '#E0F2FE', bd: '#7DD3FC', fg: '#0369A1' },
+      { txt: '輪休 0h', bg: '#F1F5F9', bd: '#CBD5E1', fg: '#64748B' }
+    ];
+    ctx.font = `700 12px ${fontFamily}`;
+    let lx = W - PAD;
+    for (let i = legends.length - 1; i >= 0; i--) {
+      const lg = legends[i];
+      const tw = ctx.measureText(lg.txt).width + 20;
+      lx -= tw;
+      drawRoundRect(ctx, lx, y + 4, tw, 24, 12);
+      ctx.fillStyle = lg.bg;
+      ctx.fill();
+      ctx.strokeStyle = lg.bd;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = lg.fg;
+      ctx.textAlign = 'center';
+      ctx.fillText(lg.txt, lx + tw / 2, y + 10);
+      lx -= 8;
+    }
+    ctx.textAlign = 'left';
+
+    // 主分隔藍線
+    y += 68;
+    ctx.fillStyle = '#159BD5';
+    ctx.fillRect(PAD, y, innerW, 3);
+    y += 17;
+
+    // 繪製月曆星期表頭
+    const badgePalette = {
+      work: { bg: '#DC2626', bar: '#991B1B', fg: '#FFFFFF' },
+      comp: { bg: '#FEF3C7', bar: '#F59E0B', fg: '#92400E' },
+      annual: { bg: '#CCFBF1', bar: '#14B8A6', fg: '#0F766E' },
+      official: { bg: '#E0F2FE', bar: '#0284C7', fg: '#0369A1' },
+      rot: { bg: '#F1F5F9', bar: '#CBD5E1', fg: '#64748B' }
+    };
+
+    FS.WEEKDAYS.forEach((w, col) => {
+      const cx = PAD + col * colW;
+      const isWknd = col === 0 || col === 6;
+      ctx.fillStyle = isWknd ? '#FFF1F2' : '#EEF6FB';
+      ctx.fillRect(cx, y, colW, calDowH);
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx, y, colW, calDowH);
+      ctx.fillStyle = isWknd ? '#BE123C' : '#1E3A5F';
+      ctx.font = `800 15px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`週${w}`, cx + colW / 2, y + 11);
+    });
+    ctx.textAlign = 'left';
+    y += calDowH;
+
+    // 繪製月曆每一週
+    expData.calendarWeeks.forEach((week) => {
+      week.forEach((cell, col) => {
+        const cx = PAD + col * colW;
+        if (!cell) {
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(cx, y, colW, cellH);
+          ctx.strokeStyle = '#CBD5E1';
+          ctx.strokeRect(cx, y, colW, cellH);
+          return;
+        }
+        ctx.fillStyle = cell.staffCount === 0 ? '#FFF1F2' : (cell.isWeekend ? '#FFFBFB' : '#FFFFFF');
+        ctx.fillRect(cx, y, colW, cellH);
+        ctx.strokeStyle = cell.staffCount === 0 ? '#EF4444' : '#CBD5E1';
+        ctx.lineWidth = cell.staffCount === 0 ? 1.5 : 1;
+        ctx.strokeRect(cx, y, colW, cellH);
+
+        // 日期數字
+        ctx.fillStyle = cell.isWeekend ? '#DC2626' : '#0F172A';
+        ctx.font = `800 15px ${fontFamily}`;
+        ctx.fillText(String(cell.day), cx + 8, y + 7);
+
+        // 國定假日/備註標籤
+        if (cell.note) {
+          ctx.font = `700 11px ${fontFamily}`;
+          const noteTxt = cell.note.length > 6 ? cell.note.slice(0, 6) + '…' : cell.note;
+          const nw = Math.min(ctx.measureText(noteTxt).width + 10, colW - 82);
+          drawRoundRect(ctx, cx + 32, y + 6, nw, 18, 4);
+          ctx.fillStyle = '#E0F2FE';
+          ctx.fill();
+          ctx.fillStyle = '#0369A1';
+          ctx.fillText(noteTxt, cx + 37, y + 9);
+        }
+
+        // 當日上班人數
+        if (exportScope === 'all') {
+          ctx.font = `700 11px ${fontFamily}`;
+          ctx.fillStyle = cell.staffCount === 0 ? '#DC2626' : '#64748B';
+          ctx.textAlign = 'right';
+          ctx.fillText(`${cell.staffCount}人上`, cx + colW - 8, y + 9);
+          ctx.textAlign = 'left';
+        }
+
+        // 班別條
+        const entries = exportScope === 'all'
+          ? cell.entries
+          : cell.entries.filter((e) => e.empIndex === Number(exportScope));
+        let ey = y + 29;
+        const rowH = exportScope === 'all' ? 24 : 30;
+        entries.forEach((e) => {
+          const pal = badgePalette[e.kind] || badgePalette.rot;
+          drawRoundRect(ctx, cx + 7, ey, colW - 14, rowH, 5);
+          ctx.fillStyle = pal.bg;
+          ctx.fill();
+          ctx.fillStyle = pal.bar;
+          ctx.fillRect(cx + 7, ey, 4, rowH);
+
+          ctx.fillStyle = pal.fg;
+          ctx.font = `${e.kind === 'rot' ? '600' : '800'} ${exportScope === 'all' ? 12.5 : 14}px ${fontFamily}`;
+          ctx.fillText(e.name, cx + 16, ey + (rowH - 13) / 2);
+
+          const rightTxt = e.kind === 'work' ? '上班 22h' : (e.kind === 'rot' ? '輪休' : `${e.label} ${e.hoursText}`);
+          ctx.textAlign = 'right';
+          ctx.fillText(rightTxt, cx + colW - 13, ey + (rowH - 13) / 2);
+          ctx.textAlign = 'left';
+          ey += rowH + 4;
+        });
+      });
+      y += cellH;
+    });
+
+    // 時數統計區塊標題
+    y += 24;
+    ctx.fillStyle = '#159BD5';
+    ctx.fillRect(PAD, y + 2, 5, 18);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = `800 18px ${fontFamily}`;
+    ctx.fillText('當月份每人時數統計、上班日與補休日明細', PAD + 14, y);
+    y += statsTitleH;
+
+    // 繪製時數統計表
+    const statCols = [
+      { label: '組員', w: 150, align: 'left' },
+      { label: '上班 (22h)', w: 145 },
+      { label: '輪休 (0h)', w: 96 },
+      { label: '補休 (+12h)', w: 145 },
+      { label: '特休 (+8h)', w: 135 },
+      { label: '公假 (+8h)', w: 135 },
+      { label: '總計時數', w: 112 },
+      { label: '行政時數', w: 112 },
+      { label: '多餘時數', w: 120 },
+      { label: '加班上限', w: 112 },
+      { label: '扣加班結餘', w: 130 },
+      { label: '剩餘(已扣12)', w: 140 }
+    ];
+
+    let sx = PAD;
+    statCols.forEach((c) => {
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fillRect(sx, y, c.w, 34);
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(sx, y, c.w, 34);
+      ctx.fillStyle = '#334155';
+      ctx.font = `800 13px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(c.label, sx + c.w / 2, y + 10);
+      sx += c.w;
+    });
+    y += 34;
+
+    scopedSummaries.forEach((item) => {
+      const s = item.stats;
+      const exSign = s.excessHours >= 0 ? '+' : '';
+      const otSign = s.afterOvertime >= 0 ? '+' : '';
+      const remSign = s.remainingAfter12 >= 0 ? '+' : '';
+      const isDanger = s.remainingAfter12 < -12;
+
+      const vals = [
+        { t: `${item.employee.name} (${item.employee.title})`, bg: '#FFFFFF', fg: '#0F172A' },
+        { t: `${s.work}天 / ${s.workH}h`, bg: '#FFF5F5', fg: '#B91C1C' },
+        { t: `${s.rot}天`, bg: '#FFFFFF', fg: '#475569' },
+        { t: `${s.comp}天 / +${s.compH}h`, bg: '#FFFBEB', fg: '#92400E' },
+        { t: `${s.annual}天 / +${s.annualH}h`, bg: '#FFFFFF', fg: '#0F766E' },
+        { t: `${s.official}天 / +${s.officialH}h`, bg: '#FFFFFF', fg: '#0369A1' },
+        { t: `${s.totalHours}h`, bg: '#FFFFFF', fg: '#0F172A' },
+        { t: `${s.adminHours}h`, bg: '#FFFFFF', fg: '#475569' },
+        { t: `${exSign}${s.excessHours}h`, bg: '#F0F9FF', fg: '#0369A1' },
+        { t: `${s.maxOvertime}h`, bg: '#FFFFFF', fg: '#475569' },
+        { t: `${otSign}${s.afterOvertime}h`, bg: '#FFFFFF', fg: '#0F172A' },
+        { t: `${remSign}${s.remainingAfter12}h`, bg: isDanger ? '#FEE2E2' : '#ECFDF5', fg: isDanger ? '#B91C1C' : '#0F766E' }
+      ];
+
+      sx = PAD;
+      statCols.forEach((c, ci) => {
+        const cellV = vals[ci];
+        ctx.fillStyle = cellV.bg;
+        ctx.fillRect(sx, y, c.w, 36);
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.strokeRect(sx, y, c.w, 36);
+        ctx.fillStyle = cellV.fg;
+        ctx.font = `${ci === 0 ? '800' : '700'} 13.5px ${fontFamily}`;
+        if (c.align === 'left') {
+          ctx.textAlign = 'left';
+          ctx.fillText(cellV.t, sx + 10, y + 11);
+        } else {
+          ctx.textAlign = 'center';
+          ctx.fillText(cellV.t, sx + c.w / 2, y + 11);
+        }
+        sx += c.w;
+      });
+      y += 36;
+    });
+    ctx.textAlign = 'left';
+
+    // 繪製每人上班日、補休日明細卡
+    y += 18;
+    preparedCards.forEach((card, idx) => {
+      const cx = PAD + idx * (cardW + detailGap);
+      drawRoundRect(ctx, cx, y, cardW, maxCardH, 10);
+      ctx.fillStyle = '#FAFBFD';
+      ctx.fill();
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const item = card.item;
+      const s = item.stats;
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `800 15px ${fontFamily}`;
+      ctx.fillText(`${item.employee.name}（${item.employee.title}）`, cx + 14, y + 12);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = `700 12.5px ${fontFamily}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(`總 ${s.totalHours}h ｜ 多餘 ${s.excessHours >= 0 ? '+' : ''}${s.excessHours}h`, cx + cardW - 14, y + 14);
+      ctx.textAlign = 'left';
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(cx + 14, y + 36, cardW - 28, 1);
+
+      let cy = y + 46;
+      // 上班日標籤與清單
+      drawRoundRect(ctx, cx + 14, cy, 118, 20, 5);
+      ctx.fillStyle = '#FEE2E2';
+      ctx.fill();
+      ctx.fillStyle = '#B91C1C';
+      ctx.font = `800 12px ${fontFamily}`;
+      ctx.fillText(`上班日 (${item.workDays.length}天)`, cx + 22, cy + 4);
+      cy += 24;
+      ctx.fillStyle = '#1E293B';
+      ctx.font = `600 13.5px ${fontFamily}`;
+      card.workLines.forEach((ln) => {
+        ctx.fillText(ln, cx + 14, cy);
+        cy += 20;
+      });
+
+      cy += 4;
+      // 補休日標籤與清單
+      drawRoundRect(ctx, cx + 14, cy, 118, 20, 5);
+      ctx.fillStyle = '#FEF3C7';
+      ctx.fill();
+      ctx.fillStyle = '#92400E';
+      ctx.font = `800 12px ${fontFamily}`;
+      ctx.fillText(`補休日 (${item.compDays.length}天)`, cx + 22, cy + 4);
+      cy += 24;
+      ctx.fillStyle = item.compDays.length ? '#1E293B' : '#94A3B8';
+      ctx.font = `600 13.5px ${fontFamily}`;
+      card.compLines.forEach((ln) => {
+        ctx.fillText(ln, cx + 14, cy);
+        cy += 20;
+      });
+
+      if (card.otherLines.length) {
+        cy += 4;
+        drawRoundRect(ctx, cx + 14, cy, 90, 20, 5);
+        ctx.fillStyle = '#E0F2FE';
+        ctx.fill();
+        ctx.fillStyle = '#0369A1';
+        ctx.font = `800 12px ${fontFamily}`;
+        ctx.fillText('特休／公假', cx + 22, cy + 4);
+        cy += 24;
+        ctx.fillStyle = '#1E293B';
+        ctx.font = `600 13.5px ${fontFamily}`;
+        card.otherLines.forEach((ln) => {
+          ctx.fillText(ln, cx + 14, cy);
+          cy += 20;
+        });
+      }
+    });
+
+    const filename = `${expData.ym}_火調三劍客_值班休假行事曆${getExportFileSuffix(expData, exportScope)}.png`;
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showToast('⚠️ 圖片產生失敗，請改用「列印 / 另存 PDF」');
+        return;
+      }
+      triggerFileDownload(blob, filename);
+      showToast(`🖼️ 已下載行事曆圖片：${filename}`);
+    }, 'image/png');
+  }
+
+  // 匯出 2：列印 / 另存 PDF（乾淨 A4 橫式排版）
+  function exportCalendarPrint() {
+    const m = getMonthData(currentYm);
+    const expData = FS.buildMonthlyExportData(m);
+    const printRoot = document.getElementById('print-root');
+    printRoot.innerHTML = `<div class="export-sheet">${buildExportSheetHtml(expData, exportScope)}</div>`;
+    window.print();
+  }
+
+  // 匯出 3：標準行事曆檔 (.ics)，支援匯入 Google 日曆與 Apple iPhone 行事曆
+  function escapeIcsText(str) {
+    return String(str || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+  }
+
+  function formatIcsDate(year, month, day) {
+    return `${year}${String(month).padStart(2, '0')}${String(day).padStart(2, '0')}`;
+  }
+
+  function exportCalendarIcs() {
+    const m = getMonthData(currentYm);
+    const expData = FS.buildMonthlyExportData(m);
+    const scopedSummaries = getScopedSummaries(expData, exportScope);
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    const dtStamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}T${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}${pad2(now.getUTCSeconds())}Z`;
+
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Fire Duty Scheduler//TW',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      `X-WR-CALNAME:${escapeIcsText(`火調三劍客 ${expData.ymLabel} 值班與休假行事曆`)}`,
+      'X-WR-TIMEZONE:Asia/Taipei'
+    ];
+
+    // 月份總覽事件（放在每月 1 日，詳列每人時數統計、上班日、補休日）
+    const summaryDesc = scopedSummaries.map((item) => {
+      const s = item.stats;
+      const workTxt = item.workDays.length ? item.workDays.map((d) => d.shortLabel).join('、') : '無';
+      const compTxt = item.compDays.length ? item.compDays.map((d) => d.shortLabel).join('、') : '無';
+      const annualTxt = item.annualDays.length ? `｜特休：${item.annualDays.map((d) => d.shortLabel).join('、')}` : '';
+      const officialTxt = item.officialDays.length ? `｜公假：${item.officialDays.map((d) => d.shortLabel).join('、')}` : '';
+      return `【${item.employee.name}】總${s.totalHours}h / 多餘${s.excessHours >= 0 ? '+' : ''}${s.excessHours}h / 扣加班餘${s.afterOvertime >= 0 ? '+' : ''}${s.afterOvertime}h / 剩餘(扣12)${s.remainingAfter12 >= 0 ? '+' : ''}${s.remainingAfter12}h\n上班日(${item.workDays.length}天)：${workTxt}\n補休日(${item.compDays.length}天)：${compTxt}${annualTxt}${officialTxt}`;
+    }).join('\n\n');
+
+    const firstStart = formatIcsDate(expData.year, expData.month, 1);
+    const firstNext = new Date(expData.year, expData.month - 1, 2);
+    const firstEnd = formatIcsDate(firstNext.getFullYear(), firstNext.getMonth() + 1, firstNext.getDate());
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:fire-duty-summary-${expData.ym}-${exportScope}@fire-duty-scheduler`,
+      `DTSTAMP:${dtStamp}`,
+      `DTSTART;VALUE=DATE:${firstStart}`,
+      `DTEND;VALUE=DATE:${firstEnd}`,
+      `SUMMARY:${escapeIcsText(`📊 火調三劍客 ${expData.ymLabel} 時數統計與上班/補休日總覽`)}`,
+      `DESCRIPTION:${escapeIcsText(`政府公告行政上班時數：${expData.adminHours}小時\n\n${summaryDesc}`)}`,
+      'END:VEVENT'
+    );
+
+    // 每日值班與休假事件
+    m.days.forEach((dayObj) => {
+      const startStr = formatIcsDate(expData.year, expData.month, dayObj.day);
+      const nextDt = new Date(expData.year, expData.month - 1, dayObj.day + 1);
+      const endStr = formatIcsDate(nextDt.getFullYear(), nextDt.getMonth() + 1, nextDt.getDate());
+
+      if (exportScope === 'all') {
+        const workNames = [];
+        const leaveParts = [];
+        const descLines = [];
+        m.employees.forEach((emp, eIdx) => {
+          const cls = FS.classifyShift(dayObj.shifts[eIdx]);
+          descLines.push(`${emp.name}：${cls.label} (${cls.hoursText})`);
+          if (cls.kind === 'work') workNames.push(emp.name);
+          else if (cls.kind !== 'rot') leaveParts.push(`${cls.symbol}:${emp.name}`);
+        });
+        const titleParts = [`🚒 值班：${workNames.length ? workNames.join('、') : '⚠️無人'}`];
+        if (leaveParts.length) titleParts.push(leaveParts.join(' '));
+        if (dayObj.note) titleParts.push(`(${dayObj.note})`);
+
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:fire-duty-${expData.ym}-${pad2(dayObj.day)}-all@fire-duty-scheduler`,
+          `DTSTAMP:${dtStamp}`,
+          `DTSTART;VALUE=DATE:${startStr}`,
+          `DTEND;VALUE=DATE:${endStr}`,
+          `SUMMARY:${escapeIcsText(titleParts.join('｜'))}`,
+          `DESCRIPTION:${escapeIcsText(`${expData.ymLabel} ${dayObj.day}日(週${dayObj.weekday})${dayObj.note ? `｜備註：${dayObj.note}` : ''}\n${descLines.join('\n')}`)}`,
+          'END:VEVENT'
+        );
+      } else {
+        const eIdx = Number(exportScope);
+        const emp = m.employees[eIdx];
+        const cls = FS.classifyShift(dayObj.shifts[eIdx]);
+        const icon = cls.kind === 'work' ? '🚒' : (cls.kind === 'comp' ? '🟡' : (cls.kind === 'annual' ? '🟢' : (cls.kind === 'official' ? '🔵' : '⚪')));
+        const title = `${icon} ${emp.name}：${cls.label} (${cls.hoursText})${dayObj.note ? ` · ${dayObj.note}` : ''}`;
+
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:fire-duty-${expData.ym}-${pad2(dayObj.day)}-emp${eIdx}@fire-duty-scheduler`,
+          `DTSTAMP:${dtStamp}`,
+          `DTSTART;VALUE=DATE:${startStr}`,
+          `DTEND;VALUE=DATE:${endStr}`,
+          `SUMMARY:${escapeIcsText(title)}`,
+          `DESCRIPTION:${escapeIcsText(`火調三劍客 ${expData.ymLabel} ${dayObj.day}日(週${dayObj.weekday})\n組員：${emp.name}\n班別：${cls.label} (${cls.hoursText})${dayObj.note ? `\n備註：${dayObj.note}` : ''}`)}`,
+          'END:VEVENT'
+        );
+      }
+    });
+
+    lines.push('END:VCALENDAR');
+    const filename = `${expData.ym}_火調三劍客_值班休假行事曆${getExportFileSuffix(expData, exportScope)}.ics`;
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    triggerFileDownload(blob, filename);
+    showToast(`📆 已匯出日曆檔（可匯入 Google / iPhone 日曆）：${filename}`);
+  }
+
+  // 匯出 4：Excel 相容 CSV 報表（UTF-8 BOM 防亂碼，含每人時數統計、上班日、補休日＋全月明細）
+  function csvCell(val) {
+    const s = String(val === undefined || val === null ? '' : val);
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
+  function exportCalendarCsv() {
+    const m = getMonthData(currentYm);
+    const expData = FS.buildMonthlyExportData(m);
+    const scopedSummaries = getScopedSummaries(expData, exportScope);
+    const rows = [];
+
+    rows.push([`火調三劍客 ${expData.ymLabel} 值班、休假行事曆與工時統計`, `範圍：${getExportScopeLabel(expData, exportScope)}`, `政府公告行政上班時數：${expData.adminHours}小時`, `匯出時間：${nowStr()}`]);
+    rows.push([]);
+    rows.push(['【一、當月份每人時數統計、上班日與補休日】']);
+    rows.push([
+      '組員', '職稱', '上班天數', '上班時數(h)', '輪休天數',
+      '補休天數', '補休時數(h)', '特休天數', '特休時數(h)', '公假天數', '公假時數(h)',
+      '總計時數(h)', '行政時數(h)', '多餘時數(h)', '可報加班上限(h)', '扣加班後結餘(h)', '剩餘時數已扣12(h)',
+      '上班日清單', '補休日清單', '特休／公假日清單'
+    ]);
+
+    scopedSummaries.forEach((item) => {
+      const s = item.stats;
+      const otherList = [
+        ...item.annualDays.map((d) => `${d.shortLabel}休`),
+        ...item.officialDays.map((d) => `${d.shortLabel}公`)
+      ].join('、');
+      rows.push([
+        item.employee.name, item.employee.title, s.work, s.workH, s.rot,
+        s.comp, s.compH, s.annual, s.annualH, s.official, s.officialH,
+        s.totalHours, s.adminHours, s.excessHours, s.maxOvertime, s.afterOvertime, s.remainingAfter12,
+        item.workDays.map((d) => d.shortLabel).join('、') || '無',
+        item.compDays.map((d) => d.shortLabel).join('、') || '無',
+        otherList || '無'
+      ]);
+    });
+
+    rows.push([]);
+    rows.push(['【二、當月份每日值班與休假行事曆明細】']);
+    if (exportScope === 'all') {
+      rows.push(['日期', '星期', m.employees[0].name, m.employees[1].name, m.employees[2].name, '當日上班人數', '備註']);
+      m.days.forEach((d) => {
+        const c0 = FS.classifyShift(d.shifts[0]).label;
+        const c1 = FS.classifyShift(d.shifts[1]).label;
+        const c2 = FS.classifyShift(d.shifts[2]).label;
+        const cnt = d.shifts.filter((x) => !(x || '').trim()).length;
+        rows.push([`${expData.year}/${String(expData.month).padStart(2, '0')}/${String(d.day).padStart(2, '0')}`, `週${d.weekday}`, c0, c1, c2, cnt, d.note || '']);
+      });
+    } else {
+      const eIdx = Number(exportScope);
+      rows.push(['日期', '星期', `${m.employees[eIdx].name} 班別`, '計入時數(h)', '備註']);
+      m.days.forEach((d) => {
+        const cls = FS.classifyShift(d.shifts[eIdx]);
+        rows.push([`${expData.year}/${String(expData.month).padStart(2, '0')}/${String(d.day).padStart(2, '0')}`, `週${d.weekday}`, cls.label, cls.hoursText, d.note || '']);
+      });
+    }
+
+    const csvText = '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+    const filename = `${expData.ym}_火調三劍客_值班休假行事曆與統計${getExportFileSuffix(expData, exportScope)}.csv`;
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+    triggerFileDownload(blob, filename);
+    showToast(`📊 已匯出 Excel CSV 報表：${filename}`);
+  }
+
+  // 匯出 5：複製 LINE 群組文字摘要
+  function exportCalendarCopyText() {
+    const m = getMonthData(currentYm);
+    const expData = FS.buildMonthlyExportData(m);
+    const scopedSummaries = getScopedSummaries(expData, exportScope);
+    const lines = [
+      `🚒 火調三劍客｜${expData.ymLabel} 值班與休假行事曆（${getExportScopeLabel(expData, exportScope)}）`,
+      `政府公告行政上班時數：${expData.adminHours} 小時`,
+      '────────────────────'
+    ];
+
+    scopedSummaries.forEach((item) => {
+      const s = item.stats;
+      const exSign = s.excessHours >= 0 ? '+' : '';
+      const otSign = s.afterOvertime >= 0 ? '+' : '';
+      const remSign = s.remainingAfter12 >= 0 ? '+' : '';
+      lines.push(`👤 ${item.employee.name}（${item.employee.title}）`);
+      lines.push(`• 時數統計：上班${s.work}天(${s.workH}h)｜補休${s.comp}天(+${s.compH}h)｜特休${s.annual}天(+${s.annualH}h)｜公假${s.official}天(+${s.officialH}h)｜輪休${s.rot}天`);
+      lines.push(`• 總時數 ${s.totalHours}h ｜ 多餘 ${exSign}${s.excessHours}h ｜ 加班上限 ${s.maxOvertime}h ｜ 扣加班餘 ${otSign}${s.afterOvertime}h ｜ 剩餘(扣12) ${remSign}${s.remainingAfter12}h`);
+      lines.push(`• 🔥 上班日(${item.workDays.length}天)：${item.workDays.length ? item.workDays.map((d) => d.shortLabel).join('、') : '無'}`);
+      lines.push(`• 🟡 補休日(${item.compDays.length}天)：${item.compDays.length ? item.compDays.map((d) => d.shortLabel).join('、') : '無'}`);
+      if (item.annualDays.length) lines.push(`• 🟢 特休日(${item.annualDays.length}天)：${item.annualDays.map((d) => d.shortLabel).join('、')}`);
+      if (item.officialDays.length) lines.push(`• 🔵 公假日(${item.officialDays.length}天)：${item.officialDays.map((d) => d.shortLabel).join('、')}`);
+      lines.push('');
+    });
+
+    lines.push('📅 每日值班一覽：');
+    m.days.forEach((d) => {
+      const dateStr = `${expData.month}/${String(d.day).padStart(2, '0')}(${d.weekday})`;
+      if (exportScope === 'all') {
+        const works = [];
+        const leaves = [];
+        m.employees.forEach((emp, eIdx) => {
+          const cls = FS.classifyShift(d.shifts[eIdx]);
+          if (cls.kind === 'work') works.push(emp.name);
+          else if (cls.kind !== 'rot') leaves.push(`${emp.name}:${cls.symbol}`);
+        });
+        const extra = [leaves.length ? `休(${leaves.join('/')})` : '', d.note || ''].filter(Boolean).join(' ');
+        lines.push(`${dateStr} 班：${works.join('、') || '無人'}${extra ? ` ｜ ${extra}` : ''}`);
+      } else {
+        const eIdx = Number(exportScope);
+        const cls = FS.classifyShift(d.shifts[eIdx]);
+        lines.push(`${dateStr} ${cls.label}(${cls.hoursText})${d.note ? ` · ${d.note}` : ''}`);
+      }
+    });
+
+    const text = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast('📋 已複製本月值班／休假與時數統計文字，可直接貼上 LINE 群組！');
+      }).catch(() => prompt('請複製下方行事曆文字摘要：', text));
+    } else {
+      prompt('請複製下方行事曆文字摘要：', text);
+    }
+  }
+
   // ==================== 初始化與事件綁定 ====================
   function init() {
     const params = new URLSearchParams(window.location.search);
@@ -1499,21 +2432,68 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // 檢視模式切換（週看板 / 月看板 / 直向月表）
+    // 檢視模式切換（週看板 / 雙週看板 / 月看板 / 直向月表）
     document.querySelectorAll('#view-mode-group .seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         scheduleViewMode = btn.dataset.view;
+        boardWeekOffset = 0;
+        try { localStorage.setItem(VIEW_MODE_KEY, scheduleViewMode); } catch (e) {}
         renderScheduleTab();
       });
     });
+
+    // 精簡多天模式切換
+    document.getElementById('btn-toggle-compact').addEventListener('click', () => {
+      boardCompact = !boardCompact;
+      try { localStorage.setItem(COMPACT_KEY, boardCompact ? '1' : '0'); } catch (e) {}
+      syncLayoutControls();
+      renderBoardSchedule();
+      showToast(boardCompact ? '已切換為「精簡多天」檢視，一次顯示更多天數' : '已切換回「標準卡片」檢視');
+    });
+
+    // 收合／展開右側欄以擴大中間班表可視範圍
+    function toggleSidebar() {
+      sidebarCollapsed = !sidebarCollapsed;
+      try { localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? '1' : '0'); } catch (e) {}
+      syncLayoutControls();
+      showToast(sidebarCollapsed ? '已收合右側欄，班表展開至全寬' : '已展開右側快速排班欄');
+    }
+    document.getElementById('btn-toggle-sidebar').addEventListener('click', toggleSidebar);
+    document.getElementById('btn-collapse-sidebar-inner').addEventListener('click', toggleSidebar);
 
     document.getElementById('btn-prev-week').addEventListener('click', () => {
       if (boardWeekOffset > 0) { boardWeekOffset--; renderBoardSchedule(); }
     });
     document.getElementById('btn-next-week').addEventListener('click', () => {
       const m = getMonthData(currentYm);
-      if (boardWeekOffset < Math.ceil(m.daysInMonth / 7) - 1) { boardWeekOffset++; renderBoardSchedule(); }
+      const maxOffset = scheduleViewMode === 'board-biweek' ? 1 : Math.ceil(m.daysInMonth / 7) - 1;
+      if (boardWeekOffset < maxOffset) { boardWeekOffset++; renderBoardSchedule(); }
     });
+
+    // 月看板橫向快速捲動與滑鼠滾輪支援
+    const boardScrollEl = document.getElementById('board-scroll');
+    document.getElementById('btn-scroll-left').addEventListener('click', () => {
+      boardScrollEl.scrollBy({ left: -Math.max(320, boardScrollEl.clientWidth * 0.55), behavior: 'smooth' });
+    });
+    document.getElementById('btn-scroll-right').addEventListener('click', () => {
+      boardScrollEl.scrollBy({ left: Math.max(320, boardScrollEl.clientWidth * 0.55), behavior: 'smooth' });
+    });
+    document.querySelectorAll('.month-jump-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const maxScroll = Math.max(0, boardScrollEl.scrollWidth - boardScrollEl.clientWidth);
+        const jump = btn.dataset.jump;
+        const targetLeft = jump === 'start' ? 0 : (jump === 'mid' ? Math.round(maxScroll * 0.45) : maxScroll);
+        boardScrollEl.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      });
+    });
+    boardScrollEl.addEventListener('wheel', (e) => {
+      if (scheduleViewMode !== 'board-month') return;
+      const hasOverflow = boardScrollEl.scrollWidth > boardScrollEl.clientWidth + 4;
+      if (hasOverflow && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        boardScrollEl.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
 
     // 快速排班筆刷同步（頂部列 + 桌機右側面板）
     document.querySelectorAll('#quick-brush-strip .brush-chip, #side-brush-list .side-brush-btn').forEach((btn) => {
@@ -1577,6 +2557,22 @@
     document.getElementById('btn-brush-open-auto').addEventListener('click', openAutoModal);
     document.getElementById('btn-side-auto').addEventListener('click', openAutoModal);
     document.getElementById('btn-side-requests').addEventListener('click', () => switchTab('requests'));
+
+    // 匯出當月行事曆入口與按鈕
+    document.getElementById('btn-open-export').addEventListener('click', openExportModal);
+    document.getElementById('btn-brush-open-export').addEventListener('click', openExportModal);
+    document.getElementById('btn-side-export').addEventListener('click', openExportModal);
+    document.querySelectorAll('#export-scope-group .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        exportScope = btn.dataset.scope;
+        renderExportModalPreview();
+      });
+    });
+    document.getElementById('btn-export-png').addEventListener('click', exportCalendarPng);
+    document.getElementById('btn-export-print').addEventListener('click', exportCalendarPrint);
+    document.getElementById('btn-export-ics').addEventListener('click', exportCalendarIcs);
+    document.getElementById('btn-export-csv').addEventListener('click', exportCalendarCsv);
+    document.getElementById('btn-export-copy').addEventListener('click', exportCalendarCopyText);
 
     document.getElementById('auto-basic-toggle').addEventListener('change', (e) => {
       document.getElementById('auto-quota-wrap').style.opacity = e.target.checked ? '1' : '0.45';

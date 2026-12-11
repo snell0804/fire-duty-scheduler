@@ -78,6 +78,7 @@
           </div>
           <div class="subbar-right">
             <button id="btn-refresh-cloud" class="btn btn-outline btn-sm btn-pill hidden" type="button">🔄 雲端同步</button>
+            <button id="btn-open-export" class="btn btn-primary btn-sm btn-pill" type="button">📅 匯出本月行事曆</button>
             <button id="btn-open-auto" class="btn btn-mint btn-sm btn-pill" type="button">⚡ 自動排假</button>
             <a class="btn btn-outline btn-sm btn-pill" href="https://docs.google.com/spreadsheets/d/1NtWCV0OgU7vwtUwoRTzRVWr6F8yej72gQeLYsmBkn0g/edit" target="_blank" rel="noopener">📊 Google 試算表</a>
           </div>
@@ -98,7 +99,7 @@
     </header>
 
     <main class="main-container">
-      <!-- IMG_1333 風格：極簡純白彩色細豎條摘要卡片 -->
+      <!-- IMG_1333 風格：極簡純白彩色細豎條摘要卡片（寬螢幕自動橫向三欄展開，釋放垂直空間） -->
       <section id="widget-summary" class="widget-summary-card" aria-label="本月摘要">
         <div class="widget-section">
           <div class="widget-head">
@@ -129,11 +130,17 @@
             <div class="brush-tab-group">
               <button class="brush-tab active" type="button">快速排班</button>
               <button id="btn-brush-open-auto" class="brush-tab" type="button">⚡ 自動排假設定</button>
+              <button id="btn-brush-open-export" class="brush-tab" type="button">📅 匯出月曆表</button>
             </div>
-            <div class="segmented-control" id="view-mode-group" aria-label="排班檢視模式">
-              <button class="seg-btn" data-view="board-week" type="button">週看板</button>
-              <button class="seg-btn" data-view="board-month" type="button">月看板</button>
-              <button class="seg-btn active" data-view="vertical" type="button">直向月表</button>
+            <div class="brush-right-controls">
+              <div class="segmented-control" id="view-mode-group" aria-label="排班檢視模式">
+                <button class="seg-btn" data-view="board-week" type="button">週看板</button>
+                <button class="seg-btn" data-view="board-biweek" type="button">雙週看板</button>
+                <button class="seg-btn" data-view="board-month" type="button">月看板</button>
+                <button class="seg-btn active" data-view="vertical" type="button">直向月表</button>
+              </div>
+              <button id="btn-toggle-compact" class="btn btn-outline btn-xs hidden" type="button" title="切換精簡欄寬，一次顯示更多天數（寬螢幕可看完整個月）">⇔ 精簡多天</button>
+              <button id="btn-toggle-sidebar" class="btn btn-outline btn-xs desktop-only-btn" type="button" title="收合或展開右側快速排班欄，擴大中間班表可視範圍">◫ 收合側欄</button>
             </div>
           </div>
 
@@ -148,20 +155,30 @@
           </div>
         </div>
 
-        <div class="schedule-workspace">
+        <div id="schedule-workspace" class="schedule-workspace">
           <!-- 左側主班表區 -->
           <div class="schedule-main">
-            <!-- 模式 A：橫向看板（週／月，仿 IMG_1334 + IMG_1336） -->
+            <!-- 模式 A：橫向看板（週／雙週／月，仿 IMG_1334 + IMG_1336） -->
             <div id="board-view-card" class="card hidden">
               <div class="week-nav-bar" id="week-nav-bar">
-                <div style="display:flex;align-items:center;gap:6px;">
-                  <button id="btn-prev-week" class="btn btn-outline btn-sm" type="button">◀ 上一週</button>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <button id="btn-prev-week" class="btn btn-outline btn-sm" type="button">◀ 上一段</button>
                   <span id="week-range-label" style="font-weight:800;font-size:13.5px;padding:0 6px;" class="tabular">—</span>
-                  <button id="btn-next-week" class="btn btn-outline btn-sm" type="button">下一週 ▶</button>
+                  <button id="btn-next-week" class="btn btn-outline btn-sm" type="button">下一段 ▶</button>
                 </div>
                 <span style="font-size:12px;color:var(--text-secondary);">點任意卡片即可修改或快速塗抹班別</span>
               </div>
-              <div class="board-scroll">
+              <div class="week-nav-bar hidden" id="month-scroll-bar">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <button id="btn-scroll-left" class="btn btn-outline btn-xs" type="button">◀ 往左</button>
+                  <button class="btn btn-ghost btn-xs month-jump-btn" data-jump="start" type="button">上旬 (1~10日)</button>
+                  <button class="btn btn-ghost btn-xs month-jump-btn" data-jump="mid" type="button">中旬 (11~20日)</button>
+                  <button class="btn btn-ghost btn-xs month-jump-btn" data-jump="end" type="button">下旬 (21~月底)</button>
+                  <button id="btn-scroll-right" class="btn btn-outline btn-xs" type="button">往右 ▶</button>
+                </div>
+                <span id="month-visible-hint" style="font-size:12px;color:var(--text-secondary);">支援滑鼠滾輪橫向滑動；按「精簡多天」可一次檢視更多天數</span>
+              </div>
+              <div class="board-scroll" id="board-scroll">
                 <table id="board-table" class="board-table">
                   <thead id="board-thead"></thead>
                   <tbody id="board-tbody"></tbody>
@@ -195,9 +212,12 @@
             </div>
           </div>
 
-          <!-- 右側「新增／快速排班」側邊面板（桌機版顯示，仿 IMG_1334） -->
-          <aside class="side-panel" aria-label="快速排班側邊欄">
-            <h3>新增／快速排班</h3>
+          <!-- 右側「新增／快速排班」側邊面板（桌機版顯示，可收合釋放完整橫向空間） -->
+          <aside id="schedule-side-panel" class="side-panel" aria-label="快速排班側邊欄">
+            <div class="side-panel-head">
+              <h3>新增／快速排班</h3>
+              <button id="btn-collapse-sidebar-inner" class="btn btn-ghost btn-xs" type="button" title="收合右側欄以擴大班表範圍">收合 ▸</button>
+            </div>
             <div class="field-label">點選班別筆刷（點左側班表即套用）</div>
             <div class="side-brush-list" id="side-brush-list">
               <button class="side-brush-btn active" data-brush="modal" type="button">
@@ -235,6 +255,7 @@
             </div>
 
             <button id="btn-side-auto" class="btn btn-primary btn-full btn-pill" type="button">⚡ 一鍵自動排假</button>
+            <button id="btn-side-export" class="btn btn-mint btn-full btn-pill" style="margin-top:8px;" type="button">📅 匯出本月行事曆</button>
             <button id="btn-side-requests" class="btn btn-outline btn-full btn-pill" style="margin-top:8px;" type="button">✏️ 填寫組員預排需求</button>
           </aside>
         </div>
@@ -487,6 +508,45 @@
       </div>
     </div>
   </div>
+
+  <!-- ==================== MODAL 4: 匯出當月份值班與休假行事曆 ==================== -->
+  <div id="modal-export" class="modal-backdrop hidden">
+    <div class="modal-sheet modal-sheet-xl">
+      <div class="modal-header">
+        <div>
+          <h3 id="export-modal-title">📅 匯出當月份值班與休假行事曆</h3>
+          <p class="export-modal-sub">完整檢視當月份值班／休假月曆，並附上每人時數統計、上班日與補休日明細</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" data-close-modal="modal-export" type="button">✕</button>
+      </div>
+
+      <div class="export-toolbar">
+        <div class="export-scope-wrap">
+          <span class="export-scope-label">顯示範圍：</span>
+          <div class="segmented-control" id="export-scope-group" aria-label="匯出人員範圍">
+            <button class="seg-btn active" data-scope="all" type="button">全組 3 人</button>
+            <button class="seg-btn" data-scope="0" type="button">陳韋志</button>
+            <button class="seg-btn" data-scope="1" type="button">陳慶沛</button>
+            <button class="seg-btn" data-scope="2" type="button">沈治宇</button>
+          </div>
+        </div>
+        <div class="export-actions-wrap">
+          <button id="btn-export-png" class="btn btn-primary btn-sm" type="button">🖼️ 下載行事曆圖片 (PNG)</button>
+          <button id="btn-export-print" class="btn btn-mint btn-sm" type="button">🖨️ 列印 / 另存 PDF</button>
+          <button id="btn-export-ics" class="btn btn-outline btn-sm" type="button">📆 匯出日曆 (.ics)</button>
+          <button id="btn-export-csv" class="btn btn-outline btn-sm" type="button">📊 匯出 Excel (.csv)</button>
+          <button id="btn-export-copy" class="btn btn-ghost btn-sm" type="button">📋 複製文字摘要</button>
+        </div>
+      </div>
+
+      <div class="export-preview-scroll">
+        <div id="export-preview-sheet" class="export-sheet"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 專供列印 / PDF 輸出使用之潔淨容器（平時隱藏） -->
+  <div id="print-root" class="print-root" aria-hidden="true"></div>
 
   <div id="toast" class="toast hidden"></div>
 

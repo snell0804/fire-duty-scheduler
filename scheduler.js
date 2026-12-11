@@ -515,6 +515,108 @@
     };
   }
 
+  function classifyShift(raw) {
+    const val = (raw || '').trim();
+    if (!val) return { kind: 'work', symbol: '上班', label: '上班', hoursText: '22h' };
+    if (val.startsWith('補')) return { kind: 'comp', symbol: '補', label: '補休', hoursText: '+12h' };
+    if (val.startsWith('休')) return { kind: 'annual', symbol: '休', label: '特休', hoursText: '+8h' };
+    if (val.startsWith('公')) return { kind: 'official', symbol: '公', label: '公假', hoursText: '+8h' };
+    return { kind: 'rot', symbol: '○', label: '輪休', hoursText: '0h' };
+  }
+
+  /**
+   * 產生當月份值班、休假行事曆與每人時數統計、上班日、補休日彙整資料
+   */
+  function buildMonthlyExportData(monthData) {
+    const validation = validateSchedule(monthData);
+    const { ym, year, month, daysInMonth, adminHours, employees, days } = monthData;
+
+    const employeeSummaries = employees.map((emp, eIdx) => {
+      const workDays = [];
+      const compDays = [];
+      const annualDays = [];
+      const officialDays = [];
+      const rotDays = [];
+
+      days.forEach((d) => {
+        const cls = classifyShift(d.shifts[eIdx]);
+        const item = {
+          day: d.day,
+          weekday: d.weekday,
+          isWeekend: d.isWeekend,
+          note: d.note || '',
+          shortLabel: `${month}/${d.day}(${d.weekday})`,
+          dayLabel: `${d.day}日(${d.weekday})`
+        };
+        if (cls.kind === 'work') workDays.push(item);
+        else if (cls.kind === 'comp') compDays.push(item);
+        else if (cls.kind === 'annual') annualDays.push(item);
+        else if (cls.kind === 'official') officialDays.push(item);
+        else rotDays.push(item);
+      });
+
+      return {
+        empIndex: eIdx,
+        employee: emp,
+        stats: validation.stats[eIdx],
+        workDays,
+        compDays,
+        annualDays,
+        officialDays,
+        rotDays
+      };
+    });
+
+    const firstDow = new Date(year, month - 1, 1).getDay();
+    const cells = [];
+    for (let k = 0; k < firstDow; k++) cells.push(null);
+
+    days.forEach((d) => {
+      const entries = employees.map((emp, eIdx) => {
+        const raw = (d.shifts[eIdx] || '').trim();
+        const cls = classifyShift(raw);
+        return {
+          empIndex: eIdx,
+          name: emp.name,
+          short: emp.short || emp.name.slice(-1),
+          raw,
+          kind: cls.kind,
+          symbol: cls.symbol,
+          label: cls.label,
+          hoursText: cls.hoursText
+        };
+      });
+      const staffCount = entries.filter((x) => x.kind === 'work').length;
+      cells.push({
+        day: d.day,
+        weekday: d.weekday,
+        isWeekend: d.isWeekend,
+        note: d.note || '',
+        staffCount,
+        entries
+      });
+    });
+
+    while (cells.length % 7 !== 0) cells.push(null);
+
+    const calendarWeeks = [];
+    for (let i = 0; i < cells.length; i += 7) {
+      calendarWeeks.push(cells.slice(i, i + 7));
+    }
+
+    return {
+      ym,
+      ymLabel: formatYmLabel(ym),
+      year,
+      month,
+      daysInMonth,
+      adminHours,
+      validation,
+      employeeSummaries,
+      calendarWeeks
+    };
+  }
+
   return {
     ROC_OFFSET,
     WEEKDAYS,
@@ -528,6 +630,8 @@
     buildInitial11601,
     calcEmployeeHours,
     validateSchedule,
-    autoSchedule
+    autoSchedule,
+    classifyShift,
+    buildMonthlyExportData
   };
 });
