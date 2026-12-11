@@ -2652,7 +2652,17 @@ html, body {
 
 .exp-date-tag.work { background: #FEE2E2; color: #B91C1C; }
 .exp-date-tag.comp { background: #FEF3C7; color: #92400E; }
+.exp-date-tag.annual { background: #CCFBF1; color: #0F766E; }
 .exp-date-tag.other { background: #E0F2FE; color: #0369A1; }
+
+.emp-hour-dates {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
 
 .exp-date-list {
   color: #1E293B;

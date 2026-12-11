@@ -524,6 +524,11 @@
     return { kind: 'rot', symbol: '○', label: '輪休', hoursText: '0h' };
   }
 
+  function formatDateBracket(dayItems) {
+    if (!dayItems || !dayItems.length) return '[無]';
+    return `[${dayItems.map((d) => d.mdLabel || `${d.day}日`).join('、')}]`;
+  }
+
   /**
    * 產生當月份值班、休假行事曆與每人時數統計、上班日、補休日彙整資料
    */
@@ -545,6 +550,7 @@
           weekday: d.weekday,
           isWeekend: d.isWeekend,
           note: d.note || '',
+          mdLabel: `${month}/${d.day}`,
           shortLabel: `${month}/${d.day}(${d.weekday})`,
           dayLabel: `${d.day}日(${d.weekday})`
         };
@@ -632,6 +638,7 @@
     validateSchedule,
     autoSchedule,
     classifyShift,
+    formatDateBracket,
     buildMonthlyExportData
   };
 });

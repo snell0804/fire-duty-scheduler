@@ -1245,16 +1245,22 @@
   function renderHoursTab() {
     const m = getMonthData(currentYm);
     document.getElementById('admin-hours-input').value = m.adminHours;
-    const val = FS.validateSchedule(m);
+    const expData = FS.buildMonthlyExportData(m);
     const grid = document.getElementById('hours-grid');
     grid.innerHTML = '';
 
-    val.stats.forEach((st, idx) => {
-      const emp = st.employee;
+    expData.employeeSummaries.forEach((item, idx) => {
+      const st = item.stats;
+      const emp = item.employee;
       const isDanger = st.remainingAfter12 < -12;
       const isTight = !isDanger && st.remainingAfter12 < 0;
       const badgeCls = isDanger ? 'danger' : (isTight ? 'warn' : 'safe');
       const badgeTxt = isDanger ? '✕ 時數不足(<-12)' : (isTight ? '注意餘額' : '✓ 稽核通過');
+
+      const workStr = `總計 ${item.workDays.length} 天 ${FS.formatDateBracket(item.workDays)}`;
+      const compStr = `總計 ${item.compDays.length} 天 ${FS.formatDateBracket(item.compDays)}`;
+      const annualStr = `總計 ${item.annualDays.length} 天 ${FS.formatDateBracket(item.annualDays)}`;
+      const officialStr = `總計 ${item.officialDays.length} 天 ${FS.formatDateBracket(item.officialDays)}`;
 
       const card = document.createElement('div');
       card.className = 'emp-hour-card';
@@ -1293,6 +1299,27 @@
             <span>剩餘時數（已扣12，不可小於 -12）</span>
             <strong>${st.remainingAfter12 >= 0 ? '+' : ''}${st.remainingAfter12} 小時</strong>
           </div>
+        </div>
+
+        <div class="emp-hour-dates tabular">
+          <div class="exp-date-row">
+            <span class="exp-date-tag work">🔥 上班</span>
+            <span class="${item.workDays.length ? 'exp-date-list' : 'exp-date-empty'}">${workStr}</span>
+          </div>
+          <div class="exp-date-row">
+            <span class="exp-date-tag comp">🟡 補休</span>
+            <span class="${item.compDays.length ? 'exp-date-list' : 'exp-date-empty'}">${compStr}</span>
+          </div>
+          <div class="exp-date-row">
+            <span class="exp-date-tag annual">🟢 特休</span>
+            <span class="${item.annualDays.length ? 'exp-date-list' : 'exp-date-empty'}">${annualStr}</span>
+          </div>
+          ${item.officialDays.length ? `
+            <div class="exp-date-row">
+              <span class="exp-date-tag other">🔵 公假</span>
+              <span class="exp-date-list">${officialStr}</span>
+            </div>
+          ` : ''}
         </div>
       `;
       grid.appendChild(card);
@@ -1650,11 +1677,10 @@
 
     const empDetailCardsHtml = scopedSummaries.map((item) => {
       const s = item.stats;
-      const workList = item.workDays.map((d) => d.shortLabel).join('、');
-      const compList = item.compDays.map((d) => d.shortLabel).join('、');
-      const otherParts = [];
-      if (item.annualDays.length) otherParts.push(`特休(${item.annualDays.length}天)：${item.annualDays.map((d) => d.shortLabel).join('、')}`);
-      if (item.officialDays.length) otherParts.push(`公假(${item.officialDays.length}天)：${item.officialDays.map((d) => d.shortLabel).join('、')}`);
+      const workLine = `總計 ${item.workDays.length} 天 ${FS.formatDateBracket(item.workDays)}`;
+      const compLine = `總計 ${item.compDays.length} 天 ${FS.formatDateBracket(item.compDays)}`;
+      const annualLine = `總計 ${item.annualDays.length} 天 ${FS.formatDateBracket(item.annualDays)}`;
+      const officialLine = `總計 ${item.officialDays.length} 天 ${FS.formatDateBracket(item.officialDays)}`;
 
       return `
         <div class="exp-emp-card">
@@ -1663,17 +1689,21 @@
             <span class="exp-emp-card-summary tabular">總 ${s.totalHours}h ｜ 多餘 ${s.excessHours >= 0 ? '+' : ''}${s.excessHours}h ｜ 餘 ${s.remainingAfter12 >= 0 ? '+' : ''}${s.remainingAfter12}h</span>
           </div>
           <div class="exp-date-row">
-            <span class="exp-date-tag work tabular">🔥 上班日 (${item.workDays.length}天)</span>
-            <span class="${workList ? 'exp-date-list' : 'exp-date-empty'} tabular">${workList || '本月無上班日'}</span>
+            <span class="exp-date-tag work tabular">🔥 上班</span>
+            <span class="${item.workDays.length ? 'exp-date-list' : 'exp-date-empty'} tabular">${escapeHtml(workLine)}</span>
           </div>
           <div class="exp-date-row">
-            <span class="exp-date-tag comp tabular">🟡 補休日 (${item.compDays.length}天)</span>
-            <span class="${compList ? 'exp-date-list' : 'exp-date-empty'} tabular">${compList || '本月無補休'}</span>
+            <span class="exp-date-tag comp tabular">🟡 補休</span>
+            <span class="${item.compDays.length ? 'exp-date-list' : 'exp-date-empty'} tabular">${escapeHtml(compLine)}</span>
           </div>
-          ${otherParts.length ? `
+          <div class="exp-date-row">
+            <span class="exp-date-tag annual tabular">🟢 特休</span>
+            <span class="${item.annualDays.length ? 'exp-date-list' : 'exp-date-empty'} tabular">${escapeHtml(annualLine)}</span>
+          </div>
+          ${item.officialDays.length ? `
             <div class="exp-date-row">
-              <span class="exp-date-tag other tabular">休假備註</span>
-              <span class="exp-date-list tabular">${escapeHtml(otherParts.join(' ｜ '))}</span>
+              <span class="exp-date-tag other tabular">🔵 公假</span>
+              <span class="exp-date-list tabular">${escapeHtml(officialLine)}</span>
             </div>
           ` : ''}
         </div>
@@ -1824,22 +1854,28 @@
     const cardTextMaxW = cardW - 36;
 
     const preparedCards = scopedSummaries.map((item) => {
-      const workStr = item.workDays.length ? item.workDays.map((d) => d.shortLabel).join('、') : '本月無上班日';
-      const compStr = item.compDays.length ? item.compDays.map((d) => d.shortLabel).join('、') : '本月無補休';
-      const otherParts = [];
-      if (item.annualDays.length) otherParts.push(`特休(${item.annualDays.length}天)：${item.annualDays.map((d) => d.shortLabel).join('、')}`);
-      if (item.officialDays.length) otherParts.push(`公假(${item.officialDays.length}天)：${item.officialDays.map((d) => d.shortLabel).join('、')}`);
-      const otherStr = otherParts.join(' ｜ ');
+      const workStr = `上班 : 總計 ${item.workDays.length} 天 ${FS.formatDateBracket(item.workDays)}`;
+      const compStr = `補休 : 總計 ${item.compDays.length} 天 ${FS.formatDateBracket(item.compDays)}`;
+      const annualStr = `特休 : 總計 ${item.annualDays.length} 天 ${FS.formatDateBracket(item.annualDays)}`;
+      const officialStr = item.officialDays.length
+        ? `公假 : 總計 ${item.officialDays.length} 天 ${FS.formatDateBracket(item.officialDays)}`
+        : '';
 
       const workLines = wrapCanvasText(mCtx, workStr, cardTextMaxW);
       const compLines = wrapCanvasText(mCtx, compStr, cardTextMaxW);
-      const otherLines = otherStr ? wrapCanvasText(mCtx, otherStr, cardTextMaxW) : [];
+      const annualLines = wrapCanvasText(mCtx, annualStr, cardTextMaxW);
+      const officialLines = officialStr ? wrapCanvasText(mCtx, officialStr, cardTextMaxW) : [];
 
-      const h = 48 + (24 + workLines.length * 21) + (28 + compLines.length * 21) + (otherLines.length ? (28 + otherLines.length * 21) : 0) + 22;
-      return { item, workLines, compLines, otherLines, height: h };
+      const h = 48
+        + (workLines.length * 22 + 8)
+        + (compLines.length * 22 + 8)
+        + (annualLines.length * 22 + 8)
+        + (officialLines.length ? (officialLines.length * 22 + 8) : 0)
+        + 18;
+      return { item, workLines, compLines, annualLines, officialLines, height: h };
     });
 
-    const maxCardH = Math.max(...preparedCards.map((c) => c.height), 150);
+    const maxCardH = Math.max(...preparedCards.map((c) => c.height), 146);
     const totalH = PAD + headerH + calTotalH + 24 + statsTitleH + statsTableH + 18 + maxCardH + 40;
 
     const scale = 2;
@@ -2081,7 +2117,7 @@
     });
     ctx.textAlign = 'left';
 
-    // 繪製每人上班日、補休日明細卡
+    // 繪製每人上班日、補休日、特休日明細卡（總計 X 天 [1/12、1/24] 格式）
     y += 18;
     preparedCards.forEach((card, idx) => {
       const cx = PAD + idx * (cardW + detailGap);
@@ -2107,53 +2143,24 @@
       ctx.fillStyle = '#E2E8F0';
       ctx.fillRect(cx + 14, y + 36, cardW - 28, 1);
 
-      let cy = y + 46;
-      // 上班日標籤與清單
-      drawRoundRect(ctx, cx + 14, cy, 118, 20, 5);
-      ctx.fillStyle = '#FEE2E2';
-      ctx.fill();
-      ctx.fillStyle = '#B91C1C';
-      ctx.font = `800 12px ${fontFamily}`;
-      ctx.fillText(`上班日 (${item.workDays.length}天)`, cx + 22, cy + 4);
-      cy += 24;
-      ctx.fillStyle = '#1E293B';
-      ctx.font = `600 13.5px ${fontFamily}`;
-      card.workLines.forEach((ln) => {
-        ctx.fillText(ln, cx + 14, cy);
-        cy += 20;
-      });
-
-      cy += 4;
-      // 補休日標籤與清單
-      drawRoundRect(ctx, cx + 14, cy, 118, 20, 5);
-      ctx.fillStyle = '#FEF3C7';
-      ctx.fill();
-      ctx.fillStyle = '#92400E';
-      ctx.font = `800 12px ${fontFamily}`;
-      ctx.fillText(`補休日 (${item.compDays.length}天)`, cx + 22, cy + 4);
-      cy += 24;
-      ctx.fillStyle = item.compDays.length ? '#1E293B' : '#94A3B8';
-      ctx.font = `600 13.5px ${fontFamily}`;
-      card.compLines.forEach((ln) => {
-        ctx.fillText(ln, cx + 14, cy);
-        cy += 20;
-      });
-
-      if (card.otherLines.length) {
-        cy += 4;
-        drawRoundRect(ctx, cx + 14, cy, 90, 20, 5);
-        ctx.fillStyle = '#E0F2FE';
-        ctx.fill();
-        ctx.fillStyle = '#0369A1';
-        ctx.font = `800 12px ${fontFamily}`;
-        ctx.fillText('特休／公假', cx + 22, cy + 4);
-        cy += 24;
-        ctx.fillStyle = '#1E293B';
-        ctx.font = `600 13.5px ${fontFamily}`;
-        card.otherLines.forEach((ln) => {
-          ctx.fillText(ln, cx + 14, cy);
-          cy += 20;
+      let cy = y + 48;
+      const drawSummaryBlock = (linesArr, accentColor, hasData) => {
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(cx + 14, cy + 2, 4, Math.max(16, linesArr.length * 22 - 4));
+        ctx.fillStyle = hasData ? '#1E293B' : '#94A3B8';
+        ctx.font = `${hasData ? '700' : '500'} 13.5px ${fontFamily}`;
+        linesArr.forEach((ln) => {
+          ctx.fillText(ln, cx + 24, cy);
+          cy += 22;
         });
+        cy += 8;
+      };
+
+      drawSummaryBlock(card.workLines, '#DC2626', item.workDays.length > 0);
+      drawSummaryBlock(card.compLines, '#F59E0B', item.compDays.length > 0);
+      drawSummaryBlock(card.annualLines, '#14B8A6', item.annualDays.length > 0);
+      if (card.officialLines.length) {
+        drawSummaryBlock(card.officialLines, '#0284C7', true);
       }
     });
 
@@ -2208,14 +2215,18 @@
       'X-WR-TIMEZONE:Asia/Taipei'
     ];
 
-    // 月份總覽事件（放在每月 1 日，詳列每人時數統計、上班日、補休日）
+    // 月份總覽事件（放在每月 1 日，詳列每人時數統計、上班日、補休日、特休日）
     const summaryDesc = scopedSummaries.map((item) => {
       const s = item.stats;
-      const workTxt = item.workDays.length ? item.workDays.map((d) => d.shortLabel).join('、') : '無';
-      const compTxt = item.compDays.length ? item.compDays.map((d) => d.shortLabel).join('、') : '無';
-      const annualTxt = item.annualDays.length ? `｜特休：${item.annualDays.map((d) => d.shortLabel).join('、')}` : '';
-      const officialTxt = item.officialDays.length ? `｜公假：${item.officialDays.map((d) => d.shortLabel).join('、')}` : '';
-      return `【${item.employee.name}】總${s.totalHours}h / 多餘${s.excessHours >= 0 ? '+' : ''}${s.excessHours}h / 扣加班餘${s.afterOvertime >= 0 ? '+' : ''}${s.afterOvertime}h / 剩餘(扣12)${s.remainingAfter12 >= 0 ? '+' : ''}${s.remainingAfter12}h\n上班日(${item.workDays.length}天)：${workTxt}\n補休日(${item.compDays.length}天)：${compTxt}${annualTxt}${officialTxt}`;
+      const empLines = [
+        `【${item.employee.name}】總${s.totalHours}h / 多餘${s.excessHours >= 0 ? '+' : ''}${s.excessHours}h / 扣加班餘${s.afterOvertime >= 0 ? '+' : ''}${s.afterOvertime}h / 剩餘(扣12)${s.remainingAfter12 >= 0 ? '+' : ''}${s.remainingAfter12}h`,
+        `上班 : 總計 ${item.workDays.length} 天 ${FS.formatDateBracket(item.workDays)}`,
+        `特休 : 總計 ${item.annualDays.length} 天 ${FS.formatDateBracket(item.annualDays)} ｜ 補休 : 總計 ${item.compDays.length} 天 ${FS.formatDateBracket(item.compDays)}`
+      ];
+      if (item.officialDays.length) {
+        empLines.push(`公假 : 總計 ${item.officialDays.length} 天 ${FS.formatDateBracket(item.officialDays)}`);
+      }
+      return empLines.join('\n');
     }).join('\n\n');
 
     const firstStart = formatIcsDate(expData.year, expData.month, 1);
@@ -2289,7 +2300,7 @@
     showToast(`📆 已匯出日曆檔（可匯入 Google / iPhone 日曆）：${filename}`);
   }
 
-  // 匯出 4：Excel 相容 CSV 報表（UTF-8 BOM 防亂碼，含每人時數統計、上班日、補休日＋全月明細）
+  // 匯出 4：Excel 相容 CSV 報表（UTF-8 BOM 防亂碼，含每人時數統計、上班日、補休日、特休日＋全月明細）
   function csvCell(val) {
     const s = String(val === undefined || val === null ? '' : val);
     return `"${s.replace(/"/g, '""')}"`;
@@ -2303,27 +2314,24 @@
 
     rows.push([`火調三劍客 ${expData.ymLabel} 值班、休假行事曆與工時統計`, `範圍：${getExportScopeLabel(expData, exportScope)}`, `政府公告行政上班時數：${expData.adminHours}小時`, `匯出時間：${nowStr()}`]);
     rows.push([]);
-    rows.push(['【一、當月份每人時數統計、上班日與補休日】']);
+    rows.push(['【一、當月份每人時數統計、上班日、補休日與特休日】']);
     rows.push([
       '組員', '職稱', '上班天數', '上班時數(h)', '輪休天數',
       '補休天數', '補休時數(h)', '特休天數', '特休時數(h)', '公假天數', '公假時數(h)',
       '總計時數(h)', '行政時數(h)', '多餘時數(h)', '可報加班上限(h)', '扣加班後結餘(h)', '剩餘時數已扣12(h)',
-      '上班日清單', '補休日清單', '特休／公假日清單'
+      '上班日清單', '補休日清單', '特休日清單', '公假日清單'
     ]);
 
     scopedSummaries.forEach((item) => {
       const s = item.stats;
-      const otherList = [
-        ...item.annualDays.map((d) => `${d.shortLabel}休`),
-        ...item.officialDays.map((d) => `${d.shortLabel}公`)
-      ].join('、');
       rows.push([
         item.employee.name, item.employee.title, s.work, s.workH, s.rot,
         s.comp, s.compH, s.annual, s.annualH, s.official, s.officialH,
         s.totalHours, s.adminHours, s.excessHours, s.maxOvertime, s.afterOvertime, s.remainingAfter12,
-        item.workDays.map((d) => d.shortLabel).join('、') || '無',
-        item.compDays.map((d) => d.shortLabel).join('、') || '無',
-        otherList || '無'
+        `總計 ${item.workDays.length} 天 ${FS.formatDateBracket(item.workDays)}`,
+        `總計 ${item.compDays.length} 天 ${FS.formatDateBracket(item.compDays)}`,
+        `總計 ${item.annualDays.length} 天 ${FS.formatDateBracket(item.annualDays)}`,
+        `總計 ${item.officialDays.length} 天 ${FS.formatDateBracket(item.officialDays)}`
       ]);
     });
 
@@ -2370,13 +2378,13 @@
       const exSign = s.excessHours >= 0 ? '+' : '';
       const otSign = s.afterOvertime >= 0 ? '+' : '';
       const remSign = s.remainingAfter12 >= 0 ? '+' : '';
-      lines.push(`👤 ${item.employee.name}（${item.employee.title}）`);
-      lines.push(`• 時數統計：上班${s.work}天(${s.workH}h)｜補休${s.comp}天(+${s.compH}h)｜特休${s.annual}天(+${s.annualH}h)｜公假${s.official}天(+${s.officialH}h)｜輪休${s.rot}天`);
-      lines.push(`• 總時數 ${s.totalHours}h ｜ 多餘 ${exSign}${s.excessHours}h ｜ 加班上限 ${s.maxOvertime}h ｜ 扣加班餘 ${otSign}${s.afterOvertime}h ｜ 剩餘(扣12) ${remSign}${s.remainingAfter12}h`);
-      lines.push(`• 🔥 上班日(${item.workDays.length}天)：${item.workDays.length ? item.workDays.map((d) => d.shortLabel).join('、') : '無'}`);
-      lines.push(`• 🟡 補休日(${item.compDays.length}天)：${item.compDays.length ? item.compDays.map((d) => d.shortLabel).join('、') : '無'}`);
-      if (item.annualDays.length) lines.push(`• 🟢 特休日(${item.annualDays.length}天)：${item.annualDays.map((d) => d.shortLabel).join('、')}`);
-      if (item.officialDays.length) lines.push(`• 🔵 公假日(${item.officialDays.length}天)：${item.officialDays.map((d) => d.shortLabel).join('、')}`);
+      lines.push(`${item.employee.name}（${item.employee.title}）`);
+      lines.push(`上班 : 總計 ${item.workDays.length} 天 ${FS.formatDateBracket(item.workDays)}`);
+      lines.push(`特休 : 總計 ${item.annualDays.length} 天 ${FS.formatDateBracket(item.annualDays)} ｜ 補休 : 總計 ${item.compDays.length} 天 ${FS.formatDateBracket(item.compDays)}`);
+      if (item.officialDays.length) {
+        lines.push(`公假 : 總計 ${item.officialDays.length} 天 ${FS.formatDateBracket(item.officialDays)}`);
+      }
+      lines.push(`時數 : 總計 ${s.totalHours}h ｜ 多餘 ${exSign}${s.excessHours}h ｜ 加班上限 ${s.maxOvertime}h ｜ 扣加班餘 ${otSign}${s.afterOvertime}h ｜ 剩餘(扣12) ${remSign}${s.remainingAfter12}h`);
       lines.push('');
     });
 
