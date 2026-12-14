@@ -48,7 +48,7 @@
 
   let reqEmpIndex = 0;
   let reqMode = 'off-休';
-  let reqViewMode = 'calendar'; // 'calendar' | 'table'
+  let reqViewMode = 'board'; // 'board' | 'calendar' | 'table'
   let draftReqOff = [[], [], []];
   let draftReqOn = [[], [], []];
 
@@ -951,7 +951,10 @@
       resetRequestDraft();
     }
 
-    // 1. 渲染 3 位組員專屬配色膠囊（不需下拉，一眼切換）
+    // 1. 僅在月曆模式下顯示人員膠囊（月看板／並排表直接點擊該員列即可標記）
+    const empCtrlWrap = document.getElementById('req-emp-controls-wrap');
+    if (empCtrlWrap) empCtrlWrap.classList.toggle('hidden', reqViewMode !== 'calendar');
+
     const pillsWrap = document.getElementById('req-emp-pills');
     pillsWrap.innerHTML = '';
     m.employees.forEach((emp, i) => {
@@ -970,17 +973,131 @@
       pillsWrap.appendChild(btn);
     });
 
-    // 2. 同步檢視切換按鈕（月曆協作 / 三人並排表）
+    // 2. 同步檢視切換按鈕（月看板 / 月曆協作 / 三人並排表）
     document.querySelectorAll('#req-view-group .seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.reqView === reqViewMode);
     });
+    const boardWrap = document.getElementById('request-board-wrap');
     const calEl = document.getElementById('request-calendar');
     const tableWrap = document.getElementById('request-table-wrap');
+    boardWrap.classList.toggle('hidden', reqViewMode !== 'board');
     calEl.classList.toggle('hidden', reqViewMode !== 'calendar');
     tableWrap.classList.toggle('hidden', reqViewMode !== 'table');
 
-    // 3A. 渲染三人同格協作月曆
-    if (reqViewMode === 'calendar') {
+    // 3A. 渲染三人橫向全月需求看板（與排班表月看板一致，一眼可見全月 31 天）
+    if (reqViewMode === 'board') {
+      const thead = document.getElementById('req-board-thead');
+      const tbody = document.getElementById('req-board-tbody');
+      thead.innerHTML = '';
+      tbody.innerHTML = '';
+
+      // 每日排休人數預先計算（供表頭與底部狀態列標示撞期／剩1）
+      const dayOffCounts = m.days.map((_, i) => {
+        let c = 0;
+        for (let e = 0; e < 3; e++) if (draftReqOff[e][i]) c++;
+        return c;
+      });
+
+      // 表頭列：組員欄 ＋ 1..31 日期／星期
+      const trHead = document.createElement('tr');
+      const thEmp = document.createElement('th');
+      thEmp.className = 'sticky-col';
+      thEmp.textContent = '組員 / 日期';
+      trHead.appendChild(thEmp);
+
+      m.days.forEach((d, i) => {
+        const th = document.createElement('th');
+        if (d.isWeekend) th.classList.add('is-wknd');
+        if (dayOffCounts[i] >= 3) th.classList.add('is-clash-col');
+        th.innerHTML = `<div class="tabular" style="font-size:12px;">${d.day}</div><div style="font-size:10px;opacity:0.85;">${d.weekday}</div>`;
+        trHead.appendChild(th);
+      });
+      thead.appendChild(trHead);
+
+      // 三位組員橫列
+      m.employees.forEach((emp, e) => {
+        let empOffCnt = 0;
+        let empOnCnt = 0;
+        let empDirty = 0;
+        for (let i = 0; i < m.daysInMonth; i++) {
+          if (draftReqOff[e][i]) empOffCnt++;
+          if (draftReqOn[e][i]) empOnCnt++;
+          if ((draftReqOff[e][i] || '') !== (m.days[i].reqOff[e] || '') || (draftReqOn[e][i] || '') !== (m.days[i].reqOn[e] || '')) {
+            empDirty++;
+          }
+        }
+
+        const tr = document.createElement('tr');
+        const tdLeft = document.createElement('td');
+        tdLeft.className = 'sticky-col';
+        tdLeft.innerHTML = `
+          <div class="req-board-emp-cell">
+            <span class="avatar-circle avatar-${e}">${emp.short || emp.name.slice(-1)}</span>
+            <div style="min-width:0;">
+              <div class="req-board-emp-name">${emp.name}</div>
+              <div class="req-board-emp-meta tabular">休${empOffCnt} · 上${empOnCnt}${empDirty ? ` <span style="color:#D97706;font-weight:800;">●</span>` : ''}</div>
+            </div>
+          </div>
+        `;
+        tr.appendChild(tdLeft);
+
+        m.days.forEach((dayObj, i) => {
+          const td = document.createElement('td');
+          if (dayOffCounts[i] >= 3) td.classList.add('is-clash-col');
+
+          const offVal = draftReqOff[e][i] || '';
+          const onVal = draftReqOn[e][i] || '';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `req-board-cell emp-${e}` +
+            (offVal ? ' kind-off' : onVal ? ' kind-on' : '') +
+            (offVal && dayOffCounts[i] >= 3 ? ' is-clash-cell' : '');
+          btn.setAttribute('aria-label', `${emp.name} ${m.month}/${dayObj.day} ${offVal ? '不可上班:' + offVal : onVal ? '需要上班' : '未標記'}`);
+          btn.title = `${emp.name}｜${m.month}/${dayObj.day}(${dayObj.weekday})：${offVal ? '不可上班（' + offVal + '）' : onVal ? '需要上班' : '點擊標記'}`;
+
+          if (offVal) {
+            const footCls = ['休', '補', '公', '○'].includes(offVal) ? `f-${offVal}` : 'f-○';
+            btn.innerHTML = `<span class="rb-body">${escapeHtml(offVal)}</span><span class="rb-foot ${footCls}">排休</span>`;
+          } else if (onVal) {
+            btn.innerHTML = `<span class="rb-body">✓</span><span class="rb-foot">需上</span>`;
+          } else {
+            btn.innerHTML = `<span class="rb-empty">+</span>`;
+          }
+
+          btn.addEventListener('click', () => {
+            reqEmpIndex = e;
+            applyReqModeToCell(e, i);
+          });
+          td.appendChild(btn);
+          tr.appendChild(td);
+        });
+
+        tbody.appendChild(tr);
+      });
+
+      // 底部協調狀態列（一眼看哪天剩1人或3人撞期）
+      const trSt = document.createElement('tr');
+      trSt.className = 'req-board-status-row';
+      const tdStLeft = document.createElement('td');
+      tdStLeft.className = 'sticky-col';
+      tdStLeft.textContent = '每日協調狀態';
+      trSt.appendChild(tdStLeft);
+
+      m.days.forEach((d, i) => {
+        const td = document.createElement('td');
+        const c = dayOffCounts[i];
+        if (c >= 3) {
+          td.classList.add('is-clash-col');
+          td.innerHTML = `<span class="req-day-pill clash" title="${d.day}日 3人皆排休撞期！">撞</span>`;
+        } else if (c === 2) {
+          td.innerHTML = `<span class="req-day-pill tight" title="${d.day}日 2人排休，僅剩1人可上班">剩1</span>`;
+        } else {
+          td.innerHTML = `<span class="req-day-pill ok tabular" title="${d.day}日 可上班人數充足">${3 - c}</span>`;
+        }
+        trSt.appendChild(td);
+      });
+      tbody.appendChild(trSt);
+    } else if (reqViewMode === 'calendar') {
       calEl.innerHTML = '';
       FS.WEEKDAYS.forEach((w, idx) => {
         const h = document.createElement('div');

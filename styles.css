@@ -1605,6 +1605,211 @@ html, body {
   display: inline-block;
 }
 
+/* 需求月看板（與排班表月看板一致：橫向 3 人 × 全月 31 天一眼可見全部） */
+.req-board-wrap {
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.req-board-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  min-width: 1120px;
+}
+
+.req-board-table th {
+  background: #F8FAFC;
+  border-bottom: 1.5px solid var(--border);
+  border-right: 1px solid #EEF2F6;
+  padding: 6px 1px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  line-height: 1.25;
+}
+
+.req-board-table th.is-wknd {
+  background: #FFF5F5;
+  color: #C81E1E;
+}
+
+.req-board-table th.is-clash-col,
+.req-board-table td.is-clash-col {
+  background: #FFF1F2;
+}
+
+.req-board-table th.sticky-col,
+.req-board-table td.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  width: 136px;
+  background: #FFFFFF;
+  border-right: 1.5px solid var(--border);
+  box-shadow: 2px 0 6px rgba(15, 35, 66, 0.05);
+}
+
+.req-board-table th.sticky-col {
+  z-index: 6;
+  background: #F8FAFC;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.req-board-table td {
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid #EEF2F6;
+  padding: 4px 2px;
+  vertical-align: middle;
+  text-align: center;
+}
+
+.req-board-emp-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  text-align: left;
+}
+
+.req-board-emp-cell .avatar-circle {
+  width: 30px;
+  height: 30px;
+  font-size: 12.5px;
+}
+
+.req-board-emp-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.req-board-emp-meta {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.req-board-cell {
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px dashed #DDE6F0;
+  background: #FFFFFF;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  font-family: inherit;
+  transition: transform 0.1s, border-color 0.14s, box-shadow 0.14s;
+}
+
+.req-board-cell:hover {
+  transform: translateY(-1px);
+  border-style: solid;
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(21, 155, 213, 0.16);
+}
+
+.req-board-cell .rb-empty {
+  margin: auto;
+  font-size: 11px;
+  color: #DCE5EF;
+  font-weight: 700;
+}
+
+.req-board-cell:hover .rb-empty {
+  color: var(--primary);
+}
+
+.req-board-cell .rb-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
+  border-left: 3px solid transparent;
+  padding: 2px 1px;
+}
+
+.req-board-cell .rb-foot {
+  font-size: 9px;
+  font-weight: 800;
+  color: #FFFFFF;
+  padding: 1.5px 1px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* 三人專屬底色 × 排休(淺底+假別色條) / 需上班(深實心底) */
+.req-board-cell.emp-0.kind-off { background: #E0F2FE; border: 1.5px solid #38BDF8; }
+.req-board-cell.emp-0.kind-off .rb-body { border-left-color: #0284C7; color: #0369A1; }
+.req-board-cell.emp-0.kind-on  { background: #0284C7; border: 1.5px solid #0369A1; }
+.req-board-cell.emp-0.kind-on .rb-body { color: #FFFFFF; font-size: 12px; }
+.req-board-cell.emp-0.kind-on .rb-foot { background: rgba(0, 0, 0, 0.18); }
+
+.req-board-cell.emp-1.kind-off { background: #FFEDD5; border: 1.5px solid #FB923C; }
+.req-board-cell.emp-1.kind-off .rb-body { border-left-color: #EA580C; color: #9A3412; }
+.req-board-cell.emp-1.kind-on  { background: #EA580C; border: 1.5px solid #9A3412; }
+.req-board-cell.emp-1.kind-on .rb-body { color: #FFFFFF; font-size: 12px; }
+.req-board-cell.emp-1.kind-on .rb-foot { background: rgba(0, 0, 0, 0.18); }
+
+.req-board-cell.emp-2.kind-off { background: #CCFBF1; border: 1.5px solid #2DD4BF; }
+.req-board-cell.emp-2.kind-off .rb-body { border-left-color: #0D9488; color: #0F766E; }
+.req-board-cell.emp-2.kind-on  { background: #0D9488; border: 1.5px solid #115E59; }
+.req-board-cell.emp-2.kind-on .rb-body { color: #FFFFFF; font-size: 12px; }
+.req-board-cell.emp-2.kind-on .rb-foot { background: rgba(0, 0, 0, 0.18); }
+
+.req-board-cell .rb-foot.f-休 { background: #14B8A6; }
+.req-board-cell .rb-foot.f-補 { background: #F59E0B; }
+.req-board-cell .rb-foot.f-公 { background: #0EA5E9; }
+.req-board-cell .rb-foot.f-○ { background: #64748B; }
+
+.req-board-cell.is-clash-cell {
+  box-shadow: 0 0 0 2px #EF4444;
+}
+
+.req-board-status-row td {
+  background: #F8FAFC;
+  padding: 5px 1px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.req-board-status-row td.sticky-col {
+  text-align: left;
+  padding-left: 10px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.req-day-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 3px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.req-day-pill.ok { background: #ECFDF5; color: #047857; }
+.req-day-pill.tight { background: #FEF3C7; color: #9A5B00; }
+.req-day-pill.clash { background: #DC2626; color: #FFFFFF; }
+
 /* 三人同格協作月曆 */
 .calendar-grid {
   display: grid;

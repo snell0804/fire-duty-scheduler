@@ -261,32 +261,35 @@
         </div>
       </section>
 
-      <!-- ===== TAB 2: 員工預排需求（三人同表協調 ＋ 上下堆疊統計） ===== -->
+      <!-- ===== TAB 2: 員工預排需求（月看板一眼全覽 ＋ 上下堆疊統計） ===== -->
       <section id="tab-requests" class="tab-panel hidden">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">員工預排需求（三人同表協調）</h2>
-              <p class="card-subtitle">同一表單即時顯示三人個別需求，不同人員以專屬底色、不同選擇以淺底(排休)／實心(需上班)區別</p>
+              <h2 class="card-title">員工預排需求（三人月看板一眼全覽）</h2>
+              <p class="card-subtitle">選取上方需求類別後，直接點擊任意同仁與日期格即可標記；不同人員以專屬底色、排休／需上班以淺底／實心區別</p>
             </div>
             <div class="segmented-control" id="req-view-group" aria-label="需求檢視模式">
-              <button class="seg-btn active" data-req-view="calendar" type="button">月曆協作</button>
+              <button class="seg-btn active" data-req-view="board" type="button">月看板</button>
+              <button class="seg-btn" data-req-view="calendar" type="button">月曆協作</button>
               <button class="seg-btn" data-req-view="table" type="button">三人並排表</button>
             </div>
           </div>
 
           <div class="req-panel">
-            <!-- 步驟 1：選擇目前要標記的組員（專屬色膠囊） -->
-            <div class="req-controls-top">
+            <!-- 僅在「月曆協作」模式下顯示人員選擇膠囊（月看板／並排表可直接點該員列） -->
+            <div class="req-controls-top hidden" id="req-emp-controls-wrap">
               <div>
-                <span class="field-label" style="margin-bottom:6px;">1. 選擇填寫人員（三人皆可同表協調）</span>
+                <span class="field-label" style="margin-bottom:6px;">1. 選擇填寫人員（月曆模式用）</span>
                 <div class="req-emp-pills" id="req-emp-pills"></div>
               </div>
-              <button id="btn-reset-req-draft" class="btn btn-ghost btn-sm" type="button">↺ 還原未提交變更</button>
             </div>
 
-            <!-- 步驟 2：選擇標記類別 -->
-            <span class="field-label" style="margin-bottom:6px;">2. 選擇需求類別，再點擊下方日期</span>
+            <!-- 選擇標記類別 ＋ 還原按鈕 -->
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+              <span class="field-label" style="margin:0;">選擇需求筆刷，直接點擊下方各組員日期格：</span>
+              <button id="btn-reset-req-draft" class="btn btn-ghost btn-sm" type="button">↺ 還原未提交變更</button>
+            </div>
             <div class="req-mode-bar" id="req-mode-bar">
               <button class="mode-chip active" data-mode="off-休" type="button">不可上班：休(特休)</button>
               <button class="mode-chip" data-mode="off-補" type="button">不可上班：補(補休)</button>
@@ -301,13 +304,23 @@
               <span class="req-legend-chip"><span class="req-legend-dot" style="background:#0284C7;"></span>陳韋志（天藍）</span>
               <span class="req-legend-chip"><span class="req-legend-dot" style="background:#EA580C;"></span>陳慶沛（暖橘）</span>
               <span class="req-legend-chip"><span class="req-legend-dot" style="background:#0D9488;"></span>沈治宇（翠青）</span>
-              <span style="color:var(--text-muted);">｜ 淺底＋色條＝不可上班（休／補／公／○） ｜ 深實心底＝需要上班（✓上）</span>
+              <span style="color:var(--text-muted);">｜ 淺底＋假別條＝不可上班（休／補／公／○） ｜ 深實心底＝需要上班（✓上）</span>
             </div>
 
-            <!-- 檢視 A：三人同格協作月曆 -->
-            <div id="request-calendar" class="calendar-grid"></div>
+            <!-- 檢視 A（預設）：三人橫向全月需求看板（與排班表月看板一致，一眼可見全月） -->
+            <div id="request-board-wrap" class="req-board-wrap">
+              <div class="board-scroll">
+                <table id="req-board-table" class="req-board-table">
+                  <thead id="req-board-thead"></thead>
+                  <tbody id="req-board-tbody"></tbody>
+                </table>
+              </div>
+            </div>
 
-            <!-- 檢視 B：三人並排直向協調表（點擊任一組員格即直接標記該員） -->
+            <!-- 檢視 B：三人同格協作月曆 -->
+            <div id="request-calendar" class="calendar-grid hidden"></div>
+
+            <!-- 檢視 C：三人並排直向協調表（點擊任一組員格即直接標記該員） -->
             <div id="request-table-wrap" class="req-table-wrap hidden">
               <table class="req-collab-table">
                 <thead>
