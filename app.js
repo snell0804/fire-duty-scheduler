@@ -1453,11 +1453,25 @@
     }
   }
 
-  // ==================== 自動排假 Modal ====================
+  // ==================== 自動排假 Modal（支援 1. 亂數填空 / 2. 輪流填空） ====================
+  let autoScheduleMode = 'round-robin'; // 'random' | 'round-robin'
+
+  function syncAutoModeUI() {
+    document.querySelectorAll('#auto-mode-grid .auto-mode-card').forEach((card) => {
+      card.classList.toggle('active', card.dataset.autoMode === autoScheduleMode);
+    });
+    const isRandom = autoScheduleMode === 'random';
+    document.getElementById('rr-order-row').classList.toggle('hidden', isRandom);
+    document.getElementById('btn-run-preview').textContent = isRandom
+      ? '🎲 重新亂數抽籤試算'
+      : '🔍 輪流試算並預覽結果';
+  }
+
   function openAutoModal() {
     autoPreviewResult = null;
     document.getElementById('auto-preview-result').classList.add('hidden');
     document.getElementById('btn-apply-auto').classList.add('hidden');
+    syncAutoModeUI();
     openModal('modal-auto');
     runAutoPreview();
   }
@@ -1468,8 +1482,17 @@
     const basicAnnual = Number(document.getElementById('quota-annual').value) || 0;
     const basicComp = Number(document.getElementById('quota-comp').value) || 0;
     const basicExtraOff = Number(document.getElementById('quota-extra-off').value) || 0;
+    const startEmpIndex = Number(document.getElementById('auto-rr-start').value);
 
-    const res = FS.autoSchedule(m, { includeBasicLeaves, basicAnnual, basicComp, basicExtraOff });
+    const opts = {
+      mode: autoScheduleMode,
+      startEmpIndex,
+      includeBasicLeaves,
+      basicAnnual,
+      basicComp,
+      basicExtraOff
+    };
+    const res = FS.autoSchedule(m, opts);
     const box = document.getElementById('auto-preview-result');
     const applyBtn = document.getElementById('btn-apply-auto');
     box.classList.remove('hidden');
@@ -1481,7 +1504,7 @@
       return;
     }
 
-    autoPreviewResult = { res, opts: { includeBasicLeaves, basicAnnual, basicComp, basicExtraOff } };
+    autoPreviewResult = { res, opts };
     applyBtn.classList.remove('hidden');
 
     const lines = res.validation.stats.map((st, idx) => {
@@ -1493,7 +1516,18 @@
       ? `<div style="margin-top:8px;color:var(--amber-text);font-size:12px;">⚠️ 提醒：${res.validation.warnings.map((w) => w.message).join('；')}</div>`
       : `<div style="margin-top:8px;color:var(--green-text);font-weight:700;font-size:12px;">✅ 檢核通過：每日 ≥ 1 人上班、連上 ≤ 2 天、連休 ≥ 2 天！</div>`;
 
-    box.innerHTML = `<div style="font-weight:800;margin-bottom:6px;">試算完成（預計異動 ${res.diffCount} 格）</div>${lines}${warnHtml}`;
+    const modeBadge = autoScheduleMode === 'random'
+      ? `🎲 亂數填空（抽籤碼 #${String(res.seed).slice(-4)}）`
+      : `🔄 ${res.modeLabel}`;
+
+    box.innerHTML = `
+      <div style="font-weight:800;margin-bottom:6px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+        <span>${escapeHtml(modeBadge)}</span>
+        <span style="color:var(--primary);font-size:12.5px;">預計異動 ${res.diffCount} 格</span>
+      </div>
+      ${lines}
+      ${warnHtml}
+    `;
   }
 
   async function applyAutoSchedule() {
@@ -1502,9 +1536,10 @@
     const m = getMonthData(currentYm);
     for (let d = 0; d < m.daysInMonth; d++) m.days[d].shifts = [...res.shiftsMatrix[d]];
 
-    const modeDesc = opts.includeBasicLeaves
+    const quotaDesc = opts.includeBasicLeaves
       ? `含基本假別（休×${opts.basicAnnual}、補×${opts.basicComp}、○×${opts.basicExtraOff}）`
       : '純 2休2上＋組員需求';
+    const modeDesc = `${res.modeLabel}｜${quotaDesc}`;
     const statSummary = res.validation.stats.map((s) => `${s.employee.name}:${s.work}天`).join(' / ');
 
     addLocalEditLog(currentYm, currentUser.name, '執行自動排假', `全月(1~${m.daysInMonth}日)`, '全體(3人)', `異動 ${res.diffCount} 格`, statSummary, modeDesc);
@@ -1528,7 +1563,7 @@
         showToast('⚠️ 本地已套用，試算表同步失敗：' + err.message);
       }
     } else {
-      showToast('✅ 自動排假已套用並寫入編輯歷程！');
+      showToast(`✅ 已套用「${res.modeLabel}」並寫入編輯歷程！`);
     }
   }
 
@@ -2582,8 +2617,18 @@
     document.getElementById('btn-export-csv').addEventListener('click', exportCalendarCsv);
     document.getElementById('btn-export-copy').addEventListener('click', exportCalendarCopyText);
 
+    // 自動排假雙模式（亂數填空 / 輪流填空）切換
+    document.querySelectorAll('#auto-mode-grid .auto-mode-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        autoScheduleMode = card.dataset.autoMode;
+        syncAutoModeUI();
+        runAutoPreview();
+      });
+    });
+    document.getElementById('auto-rr-start').addEventListener('change', runAutoPreview);
     document.getElementById('auto-basic-toggle').addEventListener('change', (e) => {
       document.getElementById('auto-quota-wrap').style.opacity = e.target.checked ? '1' : '0.45';
+      runAutoPreview();
     });
     document.getElementById('btn-run-preview').addEventListener('click', runAutoPreview);
     document.getElementById('btn-apply-auto').addEventListener('click', applyAutoSchedule);

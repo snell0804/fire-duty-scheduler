@@ -2208,6 +2208,70 @@ html, body {
 .shift-opt .lbl { font-size: 10.5px; color: var(--text-secondary); }
 .shift-opt.selected { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 
+.auto-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+
+.auto-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-muted);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+
+.auto-mode-card:hover {
+  border-color: var(--primary);
+  background: #FFF;
+}
+
+.auto-mode-card.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 3px rgba(21, 155, 213, 0.14);
+}
+
+.auto-mode-card .am-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.auto-mode-card.active .am-title {
+  color: #0369A1;
+}
+
+.auto-mode-card .am-desc {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.rr-order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
 .quota-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

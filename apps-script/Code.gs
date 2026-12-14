@@ -22,23 +22,28 @@ const ROC_OFFSET = 1911;
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('🚒 火調排班系統')
-    .addItem('⚡ 執行本月自動排假（含基本 休×1、補×1、○×1）', 'menuAutoScheduleWithBasic')
-    .addItem('🔄 執行本月自動排假（純 2休2上＋組員需求）', 'menuAutoSchedulePure')
+    .addItem('🎲 自動排假：1. 亂數填空（含基本 休×1、補×1、○×1）', 'menuAutoScheduleRandom')
+    .addItem('🔄 自動排假：2. 輪流填空（含基本 休×1、補×1、○×1）', 'menuAutoScheduleRoundRobin')
+    .addItem('⚡ 自動排假：純 2休2上＋組員需求', 'menuAutoSchedulePure')
     .addSeparator()
     .addItem('📅 建立新月份排班分頁', 'menuCreateMonthSheet')
     .addItem('✅ 檢核本月排班規則與工時', 'menuValidateCurrentMonth')
     .addToUi();
 }
 
-function menuAutoScheduleWithBasic() {
-  runMenuAutoSchedule_(true);
+function menuAutoScheduleRandom() {
+  runMenuAutoSchedule_('random', true);
+}
+
+function menuAutoScheduleRoundRobin() {
+  runMenuAutoSchedule_('round-robin', true);
 }
 
 function menuAutoSchedulePure() {
-  runMenuAutoSchedule_(false);
+  runMenuAutoSchedule_('round-robin', false);
 }
 
-function runMenuAutoSchedule_(includeBasicLeaves) {
+function runMenuAutoSchedule_(mode, includeBasicLeaves) {
   const ui = SpreadsheetApp.getUi();
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   const name = sheet.getName();
@@ -47,6 +52,8 @@ function runMenuAutoSchedule_(includeBasicLeaves) {
     return;
   }
   const res = executeAutoScheduleForMonth_(name, {
+    mode: mode,
+    startEmpIndex: -1,
     includeBasicLeaves: includeBasicLeaves,
     basicAnnual: 1,
     basicComp: 1,
@@ -58,7 +65,7 @@ function runMenuAutoSchedule_(includeBasicLeaves) {
     return;
   }
   ui.alert(
-    '✅ 自動排假完成！（' + name + '）\n\n' +
+    '✅ 自動排假完成！（' + name + '｜' + (res.modeLabel || mode) + '）\n\n' +
     res.summaryText +
     '\n已自動寫入「編輯更新歷程」分頁。'
   );
@@ -607,7 +614,7 @@ function executeAutoScheduleForMonth_(ym, opts) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ym);
   sh.getRange(5, 3, data.daysInMonth, 3).setValues(solved.shiftsMatrix);
 
-  const modeLabel = (opts && opts.includeBasicLeaves) ? '含基本假別(休/補/○)' : '純2休2上＋組員需求';
+  const quotaLabel = (opts && opts.includeBasicLeaves === false) ? '純2休2上＋組員需求' : '含基本假別(休/補/○)';
   appendEditLog_(
     ym,
     (opts && opts.operator) || '自動排假引擎',
@@ -616,16 +623,28 @@ function executeAutoScheduleForMonth_(ym, opts) {
     '全體(3人)',
     '原班表',
     '自動排假完成',
-    modeLabel + '｜' + solved.summaryLine
+    solved.modeLabel + '｜' + quotaLabel + '｜' + solved.summaryLine
   );
 
   return {
     ok: true,
+    modeLabel: solved.modeLabel,
     shiftsMatrix: solved.shiftsMatrix,
     summaryText: solved.summaryText,
     warnings: solved.warnings,
     data: readMonthData_(ym)
   };
+}
+
+function shuffleArrGas_(arr) {
+  const out = arr.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = out[i];
+    out[i] = out[j];
+    out[j] = tmp;
+  }
+  return out;
 }
 
 function solveAutoSchedule_(data, opts) {
@@ -635,12 +654,13 @@ function solveAutoSchedule_(data, opts) {
   const rules = data.rules || {};
   const targetWork = rules.targetWorkDays || 15;
   const adminHours = data.adminHours || 160;
+  const isRandom = (opts && opts.mode === 'random');
   const includeBasic = opts.includeBasicLeaves !== false;
   const basicAnnual = opts.basicAnnual !== undefined ? Number(opts.basicAnnual) : 1;
   const basicComp = opts.basicComp !== undefined ? Number(opts.basicComp) : 1;
   const basicExtraOff = opts.basicExtraOff !== undefined ? Number(opts.basicExtraOff) : 1;
 
-  // 1. 檢查硬衝突（同日 3 人都不可上班、或同人同日既要上班又不可上班）
+  // 1. 檢查硬衝突
   const conflicts = [];
   const mustOff = [];
   const mustOn = [];
@@ -673,37 +693,43 @@ function solveAutoSchedule_(data, opts) {
     return { ok: false, error: conflicts.join('\n') };
   }
 
-  // 2. 使用 64 狀態動態規劃，遍歷 6 組標準 2休2上相位組合，找出最平衡且零違規的基準排班
-  // 單人狀態：0=W1, 1=W2(連上2天), 2=O1(剛休1天), 3=O2(連休2天以上)
-  const phaseSets = [
+  const startIdx = (opts && opts.startEmpIndex === -1)
+    ? ((data.month || 1) - 1) % 3
+    : Math.max(0, Math.min(2, Number(opts && opts.startEmpIndex) || 0));
+  const rotOrder = [startIdx, (startIdx + 1) % 3, (startIdx + 2) % 3];
+
+  const allPhaseSets = [
     [0, 2, 1], [0, 1, 2], [2, 0, 1], [2, 1, 0], [1, 0, 2], [1, 2, 0],
     [0, 2, 3], [0, 3, 2], [3, 0, 1], [1, 3, 0], [2, 3, 1], [3, 2, 0]
   ];
+  const preferredRRPhase = [0, 0, 0];
+  preferredRRPhase[rotOrder[0]] = 2;
+  preferredRRPhase[rotOrder[1]] = 1;
+  preferredRRPhase[rotOrder[2]] = 0;
 
-  let bestSolution = null;
-  let bestScore = 1e18;
+  const phaseSets = isRandom
+    ? shuffleArrGas_(allPhaseSets)
+    : [preferredRRPhase].concat(allPhaseSets.filter(function (p) { return p.join(',') !== preferredRRPhase.join(','); }));
+
+  const candidates = [];
 
   for (let pIdx = 0; pIdx < phaseSets.length; pIdx++) {
     const phases = phaseSets[pIdx];
     const dp = Array.from({ length: N + 1 }, function () { return new Array(64).fill(1e15); });
     const prevState = Array.from({ length: N + 1 }, function () { return new Array(64).fill(-1); });
     const prevMask = Array.from({ length: N + 1 }, function () { return new Array(64).fill(-1); });
-
-    // 初始狀態皆視為 O2 (3,3,3 => 63)，方便月初自由起班（亦可容忍從 W1/O1 接續）
     dp[0][63] = 0;
 
     for (let d = 0; d < N; d++) {
+      const maskNoise = isRandom ? [0, Math.random() * 3.5, Math.random() * 3.5, Math.random() * 3.5, Math.random() * 3.5, Math.random() * 3.5, Math.random() * 3.5, Math.random() * 3.5] : null;
       for (let st = 0; st < 64; st++) {
         const curCost = dp[d][st];
         if (curCost >= 1e14) continue;
-        const s0 = st & 3;
-        const s1 = (st >> 2) & 3;
-        const s2 = (st >> 4) & 3;
-        const sArr = [s0, s1, s2];
+        const sArr = [st & 3, (st >> 2) & 3, (st >> 4) & 3];
 
         for (let mask = 1; mask <= 7; mask++) {
           let ok = true;
-          let stepCost = 0;
+          let stepCost = maskNoise ? maskNoise[mask] : 0;
           const nextS = [0, 0, 0];
 
           for (let e = 0; e < 3; e++) {
@@ -714,37 +740,23 @@ function solveAutoSchedule_(data, opts) {
             const prev = sArr[e];
             if (works) {
               if (prev === 1) {
-                // 已連上 2 天
-                if (mustOn[d][e]) {
-                  stepCost += 5; // 自行填註需要上班：允許例外
-                  nextS[e] = 1;
-                } else {
-                  stepCost += 50000; // 嚴格懲罰非自願連上 3 天
-                  nextS[e] = 1;
-                }
+                stepCost += mustOn[d][e] ? 5 : 50000;
+                nextS[e] = 1;
               } else if (prev === 2) {
-                // 只休 1 天就上班（違反連休 >= 2）
-                if (mustOn[d][e] || (d > 0 && mustOff[d - 1][e])) {
-                  stepCost += 20; // 自填需求造成的單日休例外
-                  nextS[e] = 0;
-                } else {
-                  stepCost += 40000; // 嚴格懲罰非自願單日休
-                  nextS[e] = 0;
-                }
+                const userForced = mustOn[d][e] || (d > 0 && mustOff[d - 1][e]);
+                stepCost += userForced ? 20 : 40000;
+                nextS[e] = 0;
               } else {
                 nextS[e] = (prev === 0) ? 1 : 0;
               }
             } else {
               nextS[e] = (prev === 2 || prev === 3) ? 3 : 2;
             }
-
-            // 相位偏好分數（貼近 2 休 2 上節奏）
             const prefWork = (((d + phases[e]) % 4) >= 2);
-            if (works !== prefWork) stepCost += 3;
+            if (works !== prefWork) stepCost += isRandom ? 1.8 : 3;
           }
           if (!ok) continue;
 
-          // 每日 1~2 人上班最理想，3 人全上班略微加權避免人力浪費
           const cnt = ((mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1));
           if (cnt === 3) stepCost += 6;
 
@@ -759,7 +771,6 @@ function solveAutoSchedule_(data, opts) {
       }
     }
 
-    // 挑選月底最佳終態（避免月底停在 O1 單日休）
     let endSt = -1;
     let endCost = 1e18;
     for (let st = 0; st < 64; st++) {
@@ -775,7 +786,6 @@ function solveAutoSchedule_(data, opts) {
     }
     if (endSt === -1) continue;
 
-    // 回溯還原每日 mask
     const masks = new Array(N);
     let cur = endSt;
     for (let d = N; d >= 1; d--) {
@@ -783,7 +793,6 @@ function solveAutoSchedule_(data, opts) {
       cur = prevState[d][cur];
     }
 
-    // 計算各人上班天數平衡度
     const wDays = [0, 0, 0];
     for (let d = 0; d < N; d++) {
       for (let e = 0; e < 3; e++) {
@@ -792,82 +801,116 @@ function solveAutoSchedule_(data, opts) {
     }
     const spread = Math.max.apply(null, wDays) - Math.min.apply(null, wDays);
     const devTarget = wDays.reduce(function (acc, w) { return acc + Math.pow(w - targetWork, 2); }, 0);
-    const totalScore = endCost + spread * 40 + devTarget * 15;
-
-    if (totalScore < bestScore) {
-      bestScore = totalScore;
-      bestSolution = masks;
-    }
+    const rrBonus = (!isRandom && pIdx === 0) ? -25 : 0;
+    const totalScore = endCost + spread * 40 + devTarget * 15 + rrBonus;
+    candidates.push({ masks: masks, totalScore: totalScore });
   }
 
-  if (!bestSolution) {
+  if (candidates.length === 0) {
     return { ok: false, error: '在目前的需求條件下無法找到可行班表，請檢查需求是否過於集中。' };
   }
 
-  // 3. 轉換成班表符號矩陣（空白=上班、自填假別=原指定假別、其餘休假=○）
+  candidates.sort(function (a, b) { return a.totalScore - b.totalScore; });
+  let bestSolution;
+  if (isRandom) {
+    const minScore = candidates[0].totalScore;
+    const pool = candidates.filter(function (c) { return c.totalScore <= minScore + 80; });
+    bestSolution = pool[Math.floor(Math.random() * pool.length)].masks;
+  } else {
+    bestSolution = candidates[0].masks;
+  }
+
+  // 3. 轉換成班表符號矩陣
   const matrix = [];
   for (let d = 0; d < N; d++) {
     const row = ['', '', ''];
     for (let e = 0; e < 3; e++) {
       const works = ((bestSolution[d] >> e) & 1) === 1;
-      if (works) {
-        row[e] = '';
-      } else {
-        row[e] = mustOff[d][e] ? reqLeaveSym[d][e] : '○';
-      }
+      row[e] = works ? '' : (mustOff[d][e] ? reqLeaveSym[d][e] : '○');
     }
     matrix.push(row);
   }
 
-  // 4. 若啟用「自動填入基本假別（休×1、補×1、○×1）」，於 2 人以上上班且不破連休之日填入
+  // 4. 階段 2：依模式填入基本假別（亂數填空 vs 輪流填空）
   if (includeBasic) {
     const quotas = [
       { sym: '補', count: basicComp },
       { sym: '休', count: basicAnnual },
       { sym: '○', count: basicExtraOff }
     ];
+
+    const getLegalDays = function (e, sym) {
+      const list = [];
+      for (let d = 0; d < N; d++) {
+        if (matrix[d][e] !== '' || mustOn[d][e]) continue;
+        const staffCnt = (matrix[d][0] === '' ? 1 : 0) + (matrix[d][1] === '' ? 1 : 0) + (matrix[d][2] === '' ? 1 : 0);
+        if (staffCnt < 2) continue;
+        const prevOff = (d === 0) || (matrix[d - 1][e] !== '');
+        const nextOff = (d === N - 1) || (matrix[d + 1][e] !== '');
+        if (!prevOff && !nextOff) continue;
+        const sim = calcEmployeeHours_(matrix, e, employees[e].maxOvertime, adminHours, rules, d, sym);
+        if (sim.remainingAfter12 < -12) continue;
+        let adjOffLen = 0;
+        for (let k = d - 1; k >= 0 && matrix[k][e] !== ''; k--) adjOffLen++;
+        for (let k = d + 1; k < N && matrix[k][e] !== ''; k++) adjOffLen++;
+        list.push({ day: d, adjOffLen: adjOffLen });
+      }
+      return list;
+    };
+
+    const pendingByEmp = [[], [], []];
     for (let q = 0; q < quotas.length; q++) {
       const sym = quotas[q].sym;
       const targetNeed = quotas[q].count;
       if (targetNeed <= 0) continue;
-
       for (let e = 0; e < 3; e++) {
-        // 計算目前已排的該假別（若是 ○ 則為多出基本輪休的額外 ○，此處以「轉掉1天上班」計算）
         let already = 0;
         if (sym !== '○') {
           for (let d = 0; d < N; d++) {
             if (matrix[d][e] === sym) already++;
           }
         }
-        let need = Math.max(0, targetNeed - already);
-        while (need > 0) {
-          let bestDay = -1;
-          let bestDayScore = -1e9;
-          for (let d = 0; d < N; d++) {
-            if (matrix[d][e] !== '' || mustOn[d][e]) continue;
-            // 當日必須至少 2 人上班，移除此人後仍 >= 1 人
-            const staffCnt = (matrix[d][0] === '' ? 1 : 0) + (matrix[d][1] === '' ? 1 : 0) + (matrix[d][2] === '' ? 1 : 0);
-            if (staffCnt < 2) continue;
-            // 相鄰至少一天已休，才不會產生孤立單日休（維持連休 >= 2）
-            const prevOff = (d === 0) || (matrix[d - 1][e] !== '');
-            const nextOff = (d === N - 1) || (matrix[d + 1][e] !== '');
-            if (!prevOff && !nextOff) continue;
+        const need = Math.max(0, targetNeed - already);
+        for (let k = 0; k < need; k++) pendingByEmp[e].push(sym);
+      }
+    }
 
-            // 檢查扣完後「剩餘時數(已扣12)」不可小於 -12
-            const sim = calcEmployeeHours_(matrix, e, employees[e].maxOvertime, adminHours, rules, d, sym);
-            if (sim.remainingAfter12 < -12) continue;
-
-            // 評分：優先選與目前工作天分散、且不造成超長連休的日子
-            let sc = 100 - Math.abs(d - Math.floor(N / 2)) * 0.5;
-            if (sim.remainingAfter12 >= 0) sc += 30;
-            if (sc > bestDayScore) {
-              bestDayScore = sc;
-              bestDay = d;
-            }
+    if (isRandom) {
+      const allTasks = [];
+      for (let e = 0; e < 3; e++) {
+        for (let k = 0; k < pendingByEmp[e].length; k++) allTasks.push({ e: e, sym: pendingByEmp[e][k] });
+      }
+      const shuffled = shuffleArrGas_(allTasks);
+      for (let t = 0; t < shuffled.length; t++) {
+        const task = shuffled[t];
+        const cands = getLegalDays(task.e, task.sym);
+        if (!cands.length) continue;
+        const minAdj = Math.min.apply(null, cands.map(function (c) { return c.adjOffLen; }));
+        const pool = cands.filter(function (c) { return c.adjOffLen <= minAdj + 2; });
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        matrix[picked.day][task.e] = task.sym;
+      }
+    } else {
+      const maxRounds = Math.max(pendingByEmp[0].length, pendingByEmp[1].length, pendingByEmp[2].length);
+      let dayCursor = 0;
+      const stepStride = Math.max(2, Math.floor(N / Math.max(3, maxRounds * 3)));
+      for (let r = 0; r < maxRounds; r++) {
+        for (let oi = 0; oi < rotOrder.length; oi++) {
+          const e = rotOrder[oi];
+          const sym = pendingByEmp[e][r];
+          if (!sym) continue;
+          const cands = getLegalDays(e, sym);
+          if (!cands.length) continue;
+          let picked = null;
+          for (let ci = 0; ci < cands.length; ci++) {
+            if (cands[ci].day >= dayCursor) { picked = cands[ci]; break; }
           }
-          if (bestDay === -1) break;
-          matrix[bestDay][e] = sym;
-          need--;
+          if (!picked) {
+            cands.sort(function (a, b) { return (a.adjOffLen - b.adjOffLen) || (a.day - b.day); });
+            picked = cands[0];
+          }
+          matrix[picked.day][e] = sym;
+          dayCursor = (picked.day + stepStride) % N;
         }
       }
     }
@@ -885,8 +928,12 @@ function solveAutoSchedule_(data, opts) {
     };
   });
   const report = validateScheduleRules_(simDays, employees, adminHours, rules);
+  const modeLabel = isRandom
+    ? '亂數填空'
+    : ('輪流填空（' + employees[rotOrder[0]].name + '→' + employees[rotOrder[1]].name + '→' + employees[rotOrder[2]].name + '）');
   return {
     ok: true,
+    modeLabel: modeLabel,
     shiftsMatrix: matrix,
     warnings: report.warnings,
     summaryText: report.summaryText,

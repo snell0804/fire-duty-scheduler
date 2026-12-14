@@ -440,8 +440,30 @@
       </div>
 
       <p style="font-size:13px;color:var(--text-secondary);margin-top:0;">
-        自動滿足全體「不可上班／需要上班」需求，並嚴格遵守：<strong>每日 ≥ 1 人上班</strong>、<strong>連上最多 2 天</strong>、<strong>連休最少 2 天</strong>、<strong>2休2上平衡輪值</strong>。
+        自動滿足全體「不可上班／需要上班」需求，並嚴格遵守：<strong>每日 ≥ 1 人上班</strong>、<strong>連上最多 2 天</strong>、<strong>連休最少 2 天</strong>、<strong>餘數 ≥ -12</strong>。
       </p>
+
+      <label class="field-label" style="margin-bottom:4px;">選擇自動排班模式</label>
+      <div class="auto-mode-grid" id="auto-mode-grid">
+        <button class="auto-mode-card" data-auto-mode="random" type="button">
+          <span class="am-title">🎲 1. 亂數填空</span>
+          <span class="am-desc">遵守規則下隨機抽籤排班與填假，可多次重抽挑選最佳組合</span>
+        </button>
+        <button class="auto-mode-card active" data-auto-mode="round-robin" type="button">
+          <span class="am-title">🔄 2. 輪流填空</span>
+          <span class="am-desc">固定 2休2上節奏，依三人順位公平輪流從月初往月底填空</span>
+        </button>
+      </div>
+
+      <div id="rr-order-row" class="rr-order-row">
+        <label for="auto-rr-start" style="margin:0;">輪流起始順位：</label>
+        <select id="auto-rr-start" class="select-control" style="height:32px;font-size:12.5px;">
+          <option value="-1">依月份自動輪替</option>
+          <option value="0" selected>陳韋志 → 陳慶沛 → 沈治宇</option>
+          <option value="1">陳慶沛 → 沈治宇 → 陳韋志</option>
+          <option value="2">沈治宇 → 陳韋志 → 陳慶沛</option>
+        </select>
+      </div>
 
       <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer;margin-bottom:6px;">
         <input id="auto-basic-toggle" type="checkbox" checked />
